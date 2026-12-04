@@ -128,9 +128,11 @@ Drop is signed with a Developer ID and notarized by Apple, so it opens with no e
 
 ## Updating
 
-Drop updates itself with [Sparkle](https://sparkle-project.org). Once a day it checks the latest release on GitHub, downloads in the background and verifies the update's signature. It installs when Drop quits, or straight away if you choose Restart to update.
-
-Turn off "Install updates automatically" in Settings and Drop asks before it downloads. Check for updates in Settings checks right away.
+- Drop updates itself with [Sparkle](https://sparkle-project.org).
+- Once a day it checks the latest release on GitHub, downloads in the background and verifies the update's signature.
+- It installs when Drop quits, or straight away if you choose Restart to update.
+- Turn off "Install updates automatically" in Settings and Drop asks before it downloads.
+- Check for updates in Settings checks right away.
 
 ---
 
@@ -159,7 +161,11 @@ scripts/swift.sh test
 scripts/swift.sh run dmg-inspect path/to/App.dmg
 ```
 
-`scripts/swift.sh` runs `swift` with Homebrew's LLVM build settings removed, which otherwise break Xcode's toolchain. The fixture scripts build small disk images with `hdiutil` into `.build/fixtures/`. `scripts/build-app.sh` assembles `.build/Drop.app`, signed ad hoc.
+| Script | What it does |
+|---|---|
+| `scripts/swift.sh` | Runs `swift` with Homebrew's LLVM build settings removed, which otherwise break Xcode's toolchain |
+| `scripts/fixtures-*.sh` | Build small disk images with `hdiutil` into `.build/fixtures/` |
+| `scripts/build-app.sh` | Assembles `.build/Drop.app`, signed ad hoc |
 
 ---
 
@@ -172,9 +178,9 @@ scripts/swift.sh run dmg-inspect path/to/App.dmg
 
 ## Privacy
 
-Drop sends nothing anywhere. Its only network use is checking GitHub for its own updates, and macOS's own notarization check of the apps you install.
-
-Drop isn't sandboxed: it writes apps to Applications and reads the folder it watches.
+- Drop sends nothing anywhere.
+- Its only network use is checking GitHub for its own updates, and macOS's own notarization check of the apps you install.
+- Drop isn't sandboxed: it writes apps to Applications and reads the folder it watches.
 
 ---
 
