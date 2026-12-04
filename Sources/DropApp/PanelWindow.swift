@@ -93,6 +93,14 @@ final class PanelWindowController: NSObject, NSWindowDelegate {
     /// Counts shows, closes and exits, so an exit that finishes after the surface was
     /// shown again or closed knows to leave it alone.
     private var exitGeneration = 0
+    /// Drives the popup content's shrink and blur on the way out (`PopupExit`).
+    private let popupExit = PopupExitState()
+    /// A closed popup is still fading out. Its model is already gone, but the panel stays
+    /// on screen until the fade ends, so the next surface waits for it.
+    private var isClosingPopup = false
+    /// Shown while a closed popup was still fading: it appears once the fade has ended, so
+    /// two popups never share the corner (the `queued` behaviour).
+    private var showAfterExit: PanelModel?
     /// The user asked to dismiss the shown model (Esc, or the window's close button).
     var onDismiss: (PanelModel) -> Void = { _ in }
     /// The popup or window was shown or closed: the update popup waits while either is up.
@@ -116,13 +124,25 @@ final class PanelWindowController: NSObject, NSWindowDelegate {
         guard window.isVisible else { return }
         WindowPresence.present(window)
     }
-    var isVisible: Bool { popup.isVisible || window.isVisible }
-    /// A model is shown or about to be (its entrance can wait for the first size).
-    var isShowingModel: Bool { model != nil }
+    /// The popup takes clicks: false from the first frame of its exit until it shows again.
+    var popupTakesClicks: Bool { !popup.ignoresMouseEvents }
+    /// A surface is up. A closed popup still fading out doesn't count.
+    var isVisible: Bool { (popup.isVisible && !isClosingPopup) || window.isVisible }
+    /// A model is shown or about to be (its entrance can wait for the first size, or for a
+    /// closed popup's fade). True during that fade too, so the update popup doesn't slide
+    /// in under it.
+    var isShowingModel: Bool { model != nil || isClosingPopup }
 
     /// Shows `model`, or does nothing when it's already up (its boards update in place).
+    /// While a closed popup is fading out, `model` becomes the shown model at once but
+    /// appears only when the fade ends.
     func show(_ model: PanelModel) {
         guard self.model !== model else { return }
+        if isClosingPopup {
+            self.model = model
+            showAfterExit = model
+            return
+        }
         resetExit()
         self.model = model
         switch model.origin {
@@ -132,28 +152,63 @@ final class PanelWindowController: NSObject, NSWindowDelegate {
         onVisibilityChange()
     }
 
+    /// Closes the shown surface and forgets its model. The popup, when it's on screen,
+    /// disappears in place (`playPopupExit`) and is ordered out when that ends; the install
+    /// window, or a popup already hidden for an app to open, goes at once.
     func close() {
         entrancePending = false
         windowPlacementPending = false
-        slide?.stop()
-        slide = nil
-        popup.orderOut(nil)
+        showAfterExit = nil
         window.orderOut(nil)
-        resetExit()
+        if !isClosingPopup {
+            if presentation == .popup, popup.isVisible {
+                closePopupInPlace()
+            } else {
+                slide?.stop()
+                slide = nil
+                popup.orderOut(nil)
+                resetExit()
+                // Drop the views, so their tasks and timers stop while nothing is shown.
+                popupHosting?.rootView = AnyView(EmptyView())
+            }
+        }
+        clearWindowExitEffects()
         ActivationPolicy.closed(.install)
-        // Drop the views, so their tasks and timers stop while nothing is shown.
-        popupHosting?.rootView = AnyView(EmptyView())
         windowHosting?.rootView = AnyView(EmptyView())
         model = nil
         presentation = nil
         onVisibilityChange()
     }
 
+    /// The popup's half of `close()`: its exit, then the order-out and the view teardown,
+    /// then whatever was shown meanwhile. The exit isn't cancelled by a show; a new popup
+    /// waits at most `popupExitDuration` for it.
+    private func closePopupInPlace() {
+        // Supersedes an exit before an app opens that's still running: `hideForOpen` then
+        // reports false. Nothing interrupts this one, so it always ends the close.
+        exitGeneration += 1
+        isClosingPopup = true
+        playPopupExit { [weak self] in
+            guard let self else { return }
+            self.isClosingPopup = false
+            self.popup.orderOut(nil)
+            self.clearPopupExitEffects()
+            self.popupHosting?.rootView = AnyView(EmptyView())
+            if let next = self.showAfterExit {
+                self.showAfterExit = nil
+                self.model = nil
+                self.show(next)
+            } else {
+                self.onVisibilityChange()
+            }
+        }
+    }
+
     // MARK: Exit before the app opens
 
     /// Plays the shown surface's exit and orders it out, keeping its model and views: the
-    /// install window fades and shrinks a little, the popup slides back off the edge it
-    /// came from (Reduce Motion: a fade alone for both). Drop leaves the Dock as the
+    /// install window fades and shrinks a little, the popup disappears in place as it does
+    /// for any close (Reduce Motion: a fade alone for both). Drop leaves the Dock as the
     /// window goes. Follow with `close()` once the app has opened, or `restoreHidden()`
     /// when it didn't.
     ///
@@ -163,13 +218,12 @@ final class PanelWindowController: NSObject, NSWindowDelegate {
     /// - Returns: false when nothing is shown, or the surface was shown again or closed
     ///   while the exit ran; it's then left as it is.
     func hideForOpen() async -> Bool {
-        guard model != nil, let presentation else { return false }
+        guard model != nil, let presentation, !isClosingPopup else { return false }
         exitGeneration += 1
         let generation = exitGeneration
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         switch presentation {
-        case .window: await fadeOutWindow(reduceMotion: reduceMotion)
-        case .popup: await slideOutPopup(reduceMotion: reduceMotion)
+        case .window: await fadeOutWindow(reduceMotion: DisplayOptions.reduceMotion)
+        case .popup: await withCheckedContinuation { done in playPopupExit { done.resume() } }
         }
         guard generation == exitGeneration else { return false }
         popup.orderOut(nil)
@@ -223,17 +277,30 @@ final class PanelWindowController: NSObject, NSWindowDelegate {
         }
     }
 
-    private func slideOutPopup(reduceMotion: Bool) async {
+    /// The popup's exit, for every way it closes: it disappears where it is instead of
+    /// sliding back out (Jatin, 2026-12-04). The window fades while `PopupExit` shrinks and
+    /// blurs its content, all on `Theme.Motion.popupExit`; with Reduce Motion only the fade
+    /// plays. A slide still running stops where it is and the popup fades from there.
+    ///
+    /// From the first frame the panel ignores the mouse, so clicks during the fade reach
+    /// whatever is under it, and `dismissShown` ignores Esc. Buttons pressed by key are
+    /// already ignored by the controller once the model is closed or closing.
+    private func playPopupExit(completion: @escaping @MainActor @Sendable () -> Void) {
         slide?.stop()
         slide = nil
         entrancePending = false
+        popup.ignoresMouseEvents = true
+        let reduceMotion = DisplayOptions.reduceMotion
+        if !reduceMotion {
+            withAnimation(Theme.Motion.popupExit) { popupExit.isExiting = true }
+        }
         let popup = popup
-        let off = popup.frame.offsetBy(dx: popup.frame.width + Theme.Popup.screenInset, dy: 0)
-        await NSAnimationContext.runAnimationGroup { context in
+        NSAnimationContext.runAnimationGroup { context in
             context.duration = Theme.Motion.popupExitDuration
-            context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
             popup.animator().alphaValue = 0
-            if !reduceMotion { popup.animator().setFrame(off, display: true) }
+        } completionHandler: {
+            MainActor.assumeIsolated { completion() }
         }
     }
 
@@ -244,9 +311,23 @@ final class PanelWindowController: NSObject, NSWindowDelegate {
     }
 
     private func clearExitEffects() {
+        clearWindowExitEffects()
+        clearPopupExitEffects()
+    }
+
+    private func clearWindowExitEffects() {
         windowHosting?.layer?.removeAnimation(forKey: Self.exitAnimationKey)
         window.alphaValue = 1
+    }
+
+    /// Back to full size, sharp and opaque, with no animation, so the next entrance starts
+    /// from a clean popup.
+    private func clearPopupExitEffects() {
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) { popupExit.isExiting = false }
         popup.alphaValue = 1
+        popup.ignoresMouseEvents = false
     }
 
     private static let exitAnimationKey = "dev.niduslabs.drop.exit"
@@ -258,7 +339,7 @@ final class PanelWindowController: NSObject, NSWindowDelegate {
     }
 
     private func dismissShown() {
-        guard let model else { return }
+        guard let model, !isClosingPopup else { return }
         onDismiss(model)
     }
 
@@ -277,12 +358,14 @@ final class PanelWindowController: NSObject, NSWindowDelegate {
             PanelView(model: model)
                 .environment(\.panelPresentation, .popup)
                 .modifier(PopupEntrance())
+                .modifier(PopupExit(state: popupExit))
                 .id(model.id)
                 .fixedSize()
                 .onGeometryChange(for: CGSize.self, of: { $0.size }) { [weak self] size in
                     self?.resizePopup(to: size)
                 }
-                .displayOptions())
+                .displayOptions()
+                .reducesMotionForChecks())
         let hosting: FirstMouseHostingView<AnyView>
         if let popupHosting {
             hosting = popupHosting
@@ -305,7 +388,8 @@ final class PanelWindowController: NSObject, NSWindowDelegate {
     /// Motion.
     private func beginEntrance(at target: NSRect) {
         entrancePending = false
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        clearPopupExitEffects()
+        if DisplayOptions.reduceMotion {
             popup.setFrame(target, display: true)
             popup.alphaValue = 0
             WindowPresence.presentWithoutFocus(popup)
@@ -358,6 +442,7 @@ final class PanelWindowController: NSObject, NSWindowDelegate {
 
     private func showWindow(_ model: PanelModel) {
         if popup.isVisible { popup.orderOut(nil) }
+        clearPopupExitEffects()
         slide?.stop()
         slide = nil
         presentation = .window
@@ -464,6 +549,36 @@ final class FrameSlide: NSObject {
         let remaining = settled ? 0 : (1 - progress) * offset
         window?.setFrame(target.offsetBy(dx: remaining, dy: 0), display: true)
         if settled { stop() }
+    }
+}
+
+extension DisplayOptions {
+    /// The system's Reduce Motion, or `--reduce-motion` in a debug build, for the popup's
+    /// AppKit motion (the window's slide and fades). `reducesMotionForChecks()` carries the
+    /// flag into the popup's SwiftUI content, so a check sees both halves reduced without
+    /// changing the system setting.
+    static var reduceMotion: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || debugReduceMotion
+    }
+
+    #if DEBUG
+        static let debugReduceMotion = LaunchOptions().reduceMotion
+    #else
+        static let debugReduceMotion = false
+    #endif
+}
+
+extension View {
+    /// In a debug build with `--reduce-motion`, SwiftUI's Reduce Motion is on for this view,
+    /// to match `DisplayOptions.reduceMotion`. Release builds leave it to the system.
+    func reducesMotionForChecks() -> some View {
+        #if DEBUG
+            transformEnvironment(\._accessibilityReduceMotion) { reduce in
+                if DisplayOptions.debugReduceMotion { reduce = true }
+            }
+        #else
+            self
+        #endif
     }
 }
 

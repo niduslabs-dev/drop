@@ -628,12 +628,19 @@ enum Theme {
         static let installedHold: Duration = .milliseconds(800)
         /// The install window's exit before the app opens: it fades and shrinks a little,
         /// easing in, so the app's own launch follows without a gap. Reduce Motion: the
-        /// fade alone.
+        /// fade alone. The popup's exit shrinks by the same scale.
         static let windowExitDuration: Double = 0.22
         static let windowExitScale: CGFloat = 0.97
-        /// The popup's exit before the app opens: back off the edge it slid in from,
-        /// easing in and fading. Reduce Motion: the fade alone.
-        static let popupExitDuration: Double = 0.22
+        /// The popup's exit, whatever closes it (Done, Esc, the auto-close, the close before
+        /// an app opens): it disappears where it is, fading while it shrinks to
+        /// `windowExitScale` and blurs by `popupExitBlur`, on an ease-out (Jatin, 2026-12-04;
+        /// until 1.0.8 it slid back off the edge it came in from). Quicker than the entrance,
+        /// so closing never feels like waiting. Reduce Motion: the fade alone.
+        static let popupExitDuration: Double = 0.18
+        static var popupExit: Animation { .easeOut(duration: popupExitDuration) }
+        /// Lighter than the entrance's `popupBlur`: the content softens as it goes rather
+        /// than smearing, since it's also fading.
+        static let popupExitBlur: CGFloat = 3
 
         /// Numbers that change roll: progress, sizes. Also how a rolling number's width
         /// and its unchanged characters follow the change.

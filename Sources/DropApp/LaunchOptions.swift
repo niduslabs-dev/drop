@@ -27,7 +27,8 @@ enum Log {
 ///   `--update-feed <url>` runs Sparkle against that appcast (a local test feed signed with
 ///   a throwaway key) and checks at once; without it debug builds never start Sparkle.
 ///   `--increase-contrast` and `--reduce-transparency` draw Drop as those accessibility
-///   settings would (`DisplayOptions`), without changing the system's.
+///   settings would (`DisplayOptions`), without changing the system's. `--reduce-motion`
+///   plays the popup's entrance and exit as Reduce Motion would (`DisplayOptions.reduceMotion`).
 ///
 /// Panel test launches (`--watch`, `--destination`, `--trash`) skip onboarding, so scripted
 /// install checks see the panel straight away; add `--reset-onboarding` to run it there.
@@ -55,6 +56,8 @@ struct LaunchOptions {
     /// Debug: draw as Increase Contrast and Reduce Transparency would (`DisplayOptions`).
     var increaseContrast = false
     var reduceTransparency = false
+    /// Debug: the popup moves as Reduce Motion would (`DisplayOptions.reduceMotion`).
+    var reduceMotion = false
 
     init(arguments: [String] = CommandLine.arguments) {
         var iterator = arguments.dropFirst().makeIterator()
@@ -75,6 +78,7 @@ struct LaunchOptions {
                 case "--update-start": updateStart = iterator.next()
                 case "--increase-contrast": increaseContrast = true
                 case "--reduce-transparency": reduceTransparency = true
+                case "--reduce-motion": reduceMotion = true
             #endif
             default: break
             }

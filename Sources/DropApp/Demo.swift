@@ -38,6 +38,8 @@
     /// `self-same` and their `window-` forms show Drop's own disk image (1.0.1 and 1.0.0
     /// against a running 1.0.0); `done-update` is the Update board at done, after a quit.
     /// `size-lands` and `window-size-lands` show the version line gaining the size.
+    /// `close` closes the popup as Done does, so its exit can be recorded; `close-next`
+    /// also shows a second popup halfway through that exit. Both print `DEMO_STEP` lines.
     /// `roll-soak` plays the popup's number rolls over and over for a memory soak.
     @MainActor
     enum Demo {
@@ -66,7 +68,7 @@
                 "window-open-after", "window-open-after-fail", "update-flow", "update-flow-timeout",
                 "window-update-flow", "window-update-flow-timeout", "self-newer", "self-same", "window-self-newer",
                 "window-self-same", "done-update", "size-lands", "window-size-lands", "roll-soak",
-                "row-downloading-roll", "notes", "notes-idle", "notes-empty",
+                "row-downloading-roll", "notes", "notes-idle", "notes-empty", "close", "close-next",
             ] + rowStates.map { "row-\($0)" }
 
         private static let lineaBlue = Color(red: 0x2F / 255, green: 0x6F / 255, blue: 0xEB / 255)
@@ -101,6 +103,10 @@
             }
             if state.contains("open-after") {
                 runOpenAfter(state, app: app)
+                return
+            }
+            if state == "close" || state == "close-next" {
+                runClose(next: state == "close-next", app: app)
                 return
             }
             if state.hasSuffix("size-lands") {
@@ -391,6 +397,35 @@
                     })
                 let outcome = await flow.run(.closeThenOpen, app: URL(filePath: "/Applications/Linea.app"))
                 step(outcome == .closed ? "closed" : "restored")
+                try? await Task.sleep(for: openAfterLead)
+                step("end")
+                NSApp.terminate(nil)
+            }
+        }
+
+        /// The popup closing as Done closes it, after `openAfterLead` so a recorder can
+        /// start on the reported window. With `next`, a second download's popup (Tinkerpad's
+        /// warning) is shown halfway through the exit, as the queue would show it; it
+        /// appears when the exit ends, in the same panel. Quits when it's over.
+        private static func runClose(next: Bool, app: AppDelegate) {
+            let model = makeModel("main")
+            func step(_ name: String) {
+                let shown = app.panel.isVisible ? "visible" : "hidden"
+                print("DEMO_STEP \(name) \(shown) \(CACurrentMediaTime())")
+                fflush(stdout)
+            }
+            Task {
+                app.panel.show(model)
+                try? await Task.sleep(for: settle)
+                report(app.panel.windowNumber)
+                try? await Task.sleep(for: openAfterLead)
+                step("closing")
+                app.panel.close()
+                if next {
+                    try? await Task.sleep(for: .seconds(Theme.Motion.popupExitDuration / 2))
+                    app.panel.show(makeModel("warning"))
+                    step("next-shown")
+                }
                 try? await Task.sleep(for: openAfterLead)
                 step("end")
                 NSApp.terminate(nil)

@@ -624,6 +624,31 @@ struct PopupEntrance: ViewModifier {
     }
 }
 
+/// Whether the popup is on its way out. `PanelWindowController` owns one and flips it inside
+/// `withAnimation(Theme.Motion.popupExit)` as it fades the window, so `PopupExit` scales and
+/// blurs the content in step with that fade.
+@MainActor
+@Observable
+final class PopupExitState {
+    var isExiting = false
+}
+
+/// The popup's content as it closes: it shrinks a little about its centre and blurs, in
+/// place, while the window fades (`PanelWindowController`). The content, not the window
+/// frame, so nothing lays out again on the way out and the window stays where it is.
+/// Reduce Motion: neither, so the window's fade is all that plays.
+struct PopupExit: ViewModifier {
+    let state: PopupExitState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        let exiting = state.isExiting && !reduceMotion
+        content
+            .scaleEffect(exiting ? Theme.Motion.windowExitScale : 1)
+            .blur(radius: exiting ? Theme.Motion.popupExitBlur : 0)
+    }
+}
+
 /// The drawn Installed check: a filled circle that springs from 85% to full size, then a
 /// check stroked in over 0.6 s. Reduce Motion: drawn at once.
 struct DrawnCheck: View {
