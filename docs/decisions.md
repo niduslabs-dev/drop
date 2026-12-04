@@ -9,24 +9,62 @@ Why Drop works the way it does, and what the research before v1 found.
 
 ## Name, licence, distribution
 
-| Decision | Why |
-|---|---|
-| **Named Drop,** shown as "Drop: DMG Installer" on niduslabs.dev and GitHub. "by Nidus Labs" is a byline only. Backup name: Fledge | No live US mark covers "Drop" for this kind of software (DropDMG's only US filing was abandoned in 2005). EU, UK and India searched too: no conflict. Name check: `.claude/research/name-check.md` |
-| Never "Drop DMG". No AirDrop-like copy or visuals. No box icon | "Drop" can't be owned |
-| Never register DROP in the EU | Dropbox opposes plain "drop" software marks there |
-| Skip the remaining captcha-only name lookups | Judged not needed |
-| **GPL-3.0,** public repo `niduslabs-dev/drop` | |
-| **No code contributions yet** | Taking them would need a contributor agreement to keep the option of selling or relicensing |
-| **Not an App Store app.** Shipped only from niduslabs.dev and GitHub Releases, Developer ID signed and notarized, not sandboxed | It writes to `/Applications` and reads Downloads. The App Store name and search concerns from the name check don't apply |
+**Named Drop**
+
+- Shown as "Drop: DMG Installer" on niduslabs.dev and GitHub.
+- "by Nidus Labs" is a byline only.
+- Backup name: Fledge.
+- No live US mark covers "Drop" for this kind of software (DropDMG's only US filing was abandoned in 2005).
+- EU, UK and India searched too: no conflict.
+- Name check: `.claude/research/name-check.md`.
+
+**Never "Drop DMG"**
+
+- No AirDrop-like copy or visuals. No box icon.
+- "Drop" can't be owned.
+
+**Never register DROP in the EU**
+
+- Dropbox opposes plain "drop" software marks there.
+
+**Skip the remaining captcha-only name lookups**
+
+- Judged not needed.
+
+**GPL-3.0**
+
+- Public repo `niduslabs-dev/drop`.
+
+**No code contributions yet**
+
+- Taking them would need a contributor agreement to keep the option of selling or relicensing.
+
+**Not an App Store app**
+
+- Shipped only from niduslabs.dev and GitHub Releases.
+- Developer ID signed and notarized, not sandboxed.
+- It writes to `/Applications` and reads Downloads.
+- The App Store name and search concerns from the name check don't apply.
 
 ## Reading disk images
 
-| Decision | Why |
-|---|---|
-| **Reads DMGs directly** with our own Swift reader: UDIF container, partition map, HFS+ and APFS (both built together for v1) | |
-| Every compression Apple's tools make: raw, zero, zlib, bzip2, lzma, lzfse, ADC. Raw images without a UDIF wrapper too | |
-| **Fallback is a hidden mount, not a hand-off to Finder** | Still one click |
-| Our own code, with CIS (MIT) and `dpp` (MIT) as references only | The C libraries that do this are GPL or LGPL |
+**Reads DMGs directly**
+
+- With our own Swift reader: UDIF container, partition map, HFS+ and APFS (both built together for v1).
+
+**Every compression Apple's tools make**
+
+- Raw, zero, zlib, bzip2, lzma, lzfse, ADC.
+- Raw images without a UDIF wrapper too.
+
+**Fallback is a hidden mount, not a hand-off to Finder**
+
+- Still one click.
+
+**Our own code**
+
+- CIS (MIT) and `dpp` (MIT) as references only.
+- The C libraries that do this are GPL or LGPL.
 
 Hidden mount details:
 - Covers what the reader can't: an unknown future compression, encrypted images (after asking for the password), sparse or pre-10.2 images, decmpfs files, encrypted APFS.
@@ -35,14 +73,40 @@ Hidden mount details:
 
 ## How it behaves
 
-| Decision | Why |
-|---|---|
-| **Sets it apart from EasyDMG:** notices new DMGs in Downloads and asks first, shows who signed the app before install, keeps quarantine | |
-| **No Dock or menu bar icon** (replaced the temporary menu bar icon) | |
-| While onboarding, Settings or the centred install window is open, Drop has a Dock icon and is in Command-Tab (regular policy). Back to none when the last one closes. The top-right popup never changes it | With no menu bar icon, a window that slips behind others would otherwise be unreachable |
-| **Runs in the background as a login item:** `SMAppService.mainApp`, "Open Drop at login" on by default, listed in System Settings › Login Items. `LSUIElement`. Opening Drop while it runs shows Settings | It must be running to watch Downloads. Beat a launchd agent with `WatchPaths` (zero idle memory, but fires on every change in Downloads, adds 0.1 to 0.3 s before the popup, needs re-registering when the folder changes). Revisit if measured idle memory is high (see [Numbers](#numbers)) |
-| **No recent-installs list** (2026-11-17). Settings has Watching, Installing, General and Drop only. The handled-DMG list stays | The handled list stops repeat prompts |
-| **No "Update on Quit"** (2026-11-17). Updating a running app is one step: Quit and Update. No deferred swap, no replacing an app while it runs | |
+**Sets it apart from EasyDMG**
+
+- Notices new DMGs in Downloads and asks first.
+- Shows who signed the app before install.
+- Keeps quarantine.
+
+**No Dock or menu bar icon**
+
+- Replaced the temporary menu bar icon.
+
+**A Dock icon only while a window is open**
+
+- While onboarding, Settings or the centred install window is open, Drop has a Dock icon and is in Command-Tab (regular policy).
+- Back to none when the last one closes.
+- The top-right popup never changes it.
+- With no menu bar icon, a window that slips behind others would otherwise be unreachable.
+
+**Runs in the background as a login item**
+
+- `SMAppService.mainApp`, "Open Drop at login" on by default, listed in System Settings › Login Items. `LSUIElement`.
+- Opening Drop while it runs shows Settings.
+- It must be running to watch Downloads.
+- Beat a launchd agent with `WatchPaths`: zero idle memory, but it fires on every change in Downloads, adds 0.1 to 0.3 s before the popup, and needs re-registering when the folder changes.
+- Revisit if measured idle memory is high (see [Numbers](#numbers)).
+
+**No recent-installs list** (2026-11-17)
+
+- Settings has Watching, Installing, General and Drop only.
+- The handled-DMG list stays. It stops repeat prompts.
+
+**No "Update on Quit"** (2026-11-17)
+
+- Updating a running app is one step: Quit and Update.
+- No deferred swap, no replacing an app while it runs.
 
 Windows and keyboard:
 - A new download: a non-activating popup at the top right of the screen with the active menu bar, sliding in from the right edge, "Drop" in its top line.
@@ -53,23 +117,62 @@ Windows and keyboard:
 
 ## Look
 
-| Decision | Why |
-|---|---|
-| **The Nidus component kit:** moss accent, paper secondary, capsule buttons, radius-8 selects and fields, switches only (never checkboxes), Manrope for onboarding headings and the byline | |
-| **Dark mode is ink glass:** behind-window blur with an ink tint (#1C1B22 at 86%), solid ink when Reduce Transparency is on | |
-| **App icon: The Slot** (an app tile carrying the Nidus mark drops into a glowing moss slot), generated by the assets repo into `assets/apps/drop/` | |
-| **Motion borrowed from Purge** (MIT): techniques and values re-implemented, not its identity. Popup blur-slide in, status blur-swap, drawn Installed check with a minimum hold, staging steps 550 ms apart, rolling numbers, button motion rules, capsule actions, Reduce Motion fallbacks | Notes: `.claude/research/purge-design.md` |
+**The Nidus component kit**
+
+- Moss accent, paper secondary, capsule buttons, radius-8 selects and fields.
+- Switches only, never checkboxes.
+- Manrope for onboarding headings and the byline.
+
+**Dark mode is ink glass**
+
+- Behind-window blur with an ink tint (#1C1B22 at 86%).
+- Solid ink when Reduce Transparency is on.
+
+**App icon: The Slot**
+
+- An app tile carrying the Nidus mark drops into a glowing moss slot.
+- Generated by the assets repo into `assets/apps/drop/`.
+
+**Motion borrowed from Purge** (MIT)
+
+- Techniques and values re-implemented, not its identity.
+- Popup blur-slide in, status blur-swap, drawn Installed check with a minimum hold, staging steps 550 ms apart, rolling numbers, button motion rules, capsule actions, Reduce Motion fallbacks.
+- Notes: `.claude/research/purge-design.md`.
 
 ## Quarantine and signatures
 
-| Decision | Why |
-|---|---|
-| **Do what macOS does:** every installed app keeps quarantine, as after a Finder drag | Gatekeeper runs its usual first-open check |
-| **Opt-in "Skip the 'downloaded from the Internet' prompt",** off by default. Only for notarized apps that pass Drop's check, never for Install Anyway | |
-| Skip means writing quarantine pre-approved (the bit clicking Open sets), never deleting the attribute | macOS still checks signature and notarization at first launch (see below) |
-| Add the do-not-translocate flag a Finder move sets | Without it, copies run translocated on every launch |
-| Copy the DMG's stapled ticket into an app that has none | The app can open offline |
-| **Drop's own signature check stays.** Extra, not a replacement. A broken signature is a hard stop | Shows the signer before install, compares the developer with the installed copy on updates, refuses damaged apps before the old copy is touched, gates the skip-prompt setting, verifies the ticket before stapling. Runs during staging, so costs no wait |
+**Do what macOS does**
+
+- Every installed app keeps quarantine, as after a Finder drag.
+- Gatekeeper runs its usual first-open check.
+
+**Opt-in "Skip the 'downloaded from the Internet' prompt"**
+
+- Off by default.
+- Only for notarized apps that pass Drop's check, never for Install Anyway.
+
+**Skip writes quarantine pre-approved**
+
+- Pre-approved is the bit clicking Open sets. Skip never deletes the attribute.
+- macOS still checks signature and notarization at first launch (see below).
+
+**Add the do-not-translocate flag a Finder move sets**
+
+- Without it, copies run translocated on every launch.
+
+**Copy the DMG's stapled ticket into an app that has none**
+
+- The app can open offline.
+
+**Drop's own signature check stays**
+
+- Extra, not a replacement. A broken signature is a hard stop.
+- Shows the signer before install.
+- Compares the developer with the installed copy on updates.
+- Refuses damaged apps before the old copy is touched.
+- Gates the skip-prompt setting.
+- Verifies the ticket before stapling.
+- Runs during staging, so costs no wait.
 
 Pre-approved quarantine, tested 2026-11-16 (`.claude/research/preapproved-spike.md`):
 - Value: the DMG's quarantine value plus `0x0040 | 0x0100`, written with raw `setxattr` (no supported API).
@@ -79,18 +182,54 @@ Pre-approved quarantine, tested 2026-11-16 (`.claude/research/preapproved-spike.
 
 ## Speed and impact
 
-| Decision | Why |
-|---|---|
-| **Ready before you click** (revised 2026-11-26): when a DMG finishes downloading, Drop reads it and stages the app while the popup shows, at full speed (user-initiated QoS, the fast decode policy, no 200 MB/s write pacing) | The full check usually ends before the user reaches Install |
-| Low Power Mode, or a thermal state of serious or worse: show the summary (`waitingToPrepare`), stage only on Install, pause and resume as conditions change | Never slow down what the user is doing |
-| Install clicked: user-initiated QoS and all cores for whatever is left | Fast on Install |
-| Idle: no polling. FSEvents only, ignore partial downloads (`.crdownload`, `.part`, `.download`), react to the finished `.dmg` | |
-| Install is a rename into place. Staging lives on the destination's volume | The final move is a rename, never a copy |
-| Not now deletes the staged copy | |
-| Install to and the Trash switch live in Settings only (2026-11-26) | |
-| **Memory target:** under about 170 MB during a big install, back to idle after (was about 100 MB) | Going lower slows installs. Measured 131 to 136 MB for GIMP, 166 MB for Docker then GIMP |
-| **Disk impact target:** under 3% against realistic foreground disk use (a build, copying a photo folder), on a rested SSD. A check, not a gate | The saturating uncached-read benchmark drifted from 10.5% to 26 to 30% on unchanged code as the SSD tired, so it's a stress test only |
-| **No adaptive backoff** | Not worth the complexity. Pacing and background QoS were the whole mechanism |
+**Ready before you click** (revised 2026-11-26)
+
+- When a DMG finishes downloading, Drop reads it and stages the app while the popup shows.
+- At full speed: user-initiated QoS, the fast decode policy, no 200 MB/s write pacing.
+- The full check usually ends before the user reaches Install.
+
+**Low Power Mode, or a thermal state of serious or worse**
+
+- Show the summary (`waitingToPrepare`), stage only on Install.
+- Pause and resume as conditions change.
+- Never slow down what the user is doing.
+
+**Install clicked**
+
+- User-initiated QoS and all cores for whatever is left.
+- Fast on Install.
+
+**Idle: no polling**
+
+- FSEvents only.
+- Ignore partial downloads (`.crdownload`, `.part`, `.download`), react to the finished `.dmg`.
+
+**Install is a rename into place**
+
+- Staging lives on the destination's volume.
+- The final move is a rename, never a copy.
+
+**Smaller rules**
+
+- Not now deletes the staged copy.
+- Install to and the Trash switch live in Settings only (2026-11-26).
+
+**Memory target**
+
+- Under about 170 MB during a big install, back to idle after (was about 100 MB).
+- Going lower slows installs.
+- Measured 131 to 136 MB for GIMP, 166 MB for Docker then GIMP.
+
+**Disk impact target**
+
+- Under 3% against realistic foreground disk use (a build, copying a photo folder), on a rested SSD.
+- A check, not a gate.
+- The saturating uncached-read benchmark drifted from 10.5% to 26 to 30% on unchanged code as the SSD tired, so it's a stress test only.
+
+**No adaptive backoff**
+
+- Not worth the complexity.
+- Pacing and background QoS were the whole mechanism.
 
 Signer shown early:
 - Right after the app is named, `SignerPeek` reads the signer from the image without staging (`Info.plist`, the main executable's headers and signature as a sparse file, the stapled ticket). "Signed by …" shows about 150 ms in.
@@ -120,12 +259,33 @@ Background staging, superseded for the popup on 2026-11-26 (kept because `drop-i
 
 From `.claude/research/gatekeeper-spike.md`, `dmg-survey.md`, `benchmarks.md` and `write-bench.md` (2026-11-16).
 
-| Topic | Finding |
-|---|---|
-| Quarantine | Write the DMG's quarantine value on every item with `0x0100` added (do not translocate, what a Finder move sets; inferred from behaviour, not documented). The first-open prompt still shows. Retest each major macOS |
-| Ticket only on the DMG | Online, macOS fetches it and the app opens with the normal prompt. Offline: copy the DMG's stapled ticket into the staged app's `Contents/CodeResources` after checking it lists the app's cdhash (`stapler validate` then passes). Offline launch not tested; Jatin decided it isn't needed |
-| Formats (34 DMGs) | All UDIF. HFS+ 31, APFS 3. zlib, bzip2, lzma, lzfse seen, no ADC. GPT and APM. No decmpfs, hard links or resource forks. One licence agreement (Zed). So: build HFS+ and APFS together. Corpus: `.claude/samples/`. `.claude/research/scripts/survey.py` is a working Python reader to port |
-| What the extractor keeps | Bytes, symlinks, permission bits and `com.apple.cs.*`, written into a fresh staging folder without following symlinks. Checked with `SecStaticCodeCheckValidity` and `SecAssessmentCreate`, then moved into place in one step. Bar: `codesign --verify --deep --strict` matches a Finder drag for every sample |
+**Quarantine**
+
+- Write the DMG's quarantine value on every item with `0x0100` added: do not translocate, what a Finder move sets (inferred from behaviour, not documented).
+- The first-open prompt still shows.
+- Retest each major macOS.
+
+**Ticket only on the DMG**
+
+- Online, macOS fetches it and the app opens with the normal prompt.
+- Offline: copy the DMG's stapled ticket into the staged app's `Contents/CodeResources` after checking it lists the app's cdhash (`stapler validate` then passes).
+- Offline launch not tested; Jatin decided it isn't needed.
+
+**Formats (34 DMGs)**
+
+- All UDIF. HFS+ 31, APFS 3.
+- zlib, bzip2, lzma, lzfse seen, no ADC.
+- GPT and APM.
+- No decmpfs, hard links or resource forks.
+- One licence agreement (Zed).
+- So: build HFS+ and APFS together.
+- Corpus: `.claude/samples/`. `.claude/research/scripts/survey.py` is a working Python reader to port.
+
+**What the extractor keeps**
+
+- Bytes, symlinks, permission bits and `com.apple.cs.*`, written into a fresh staging folder without following symlinks.
+- Checked with `SecStaticCodeCheckValidity` and `SecAssessmentCreate`, then moved into place in one step.
+- Bar: `codesign --verify --deep --strict` matches a Finder drag for every sample.
 
 Write path (`write-bench.md`):
 - POSIX `openat(O_CREAT|O_EXCL, final mode)` relative to an open staging dir fd, `write` in large blocks, `fsetxattr` for quarantine, `close`.
@@ -149,11 +309,16 @@ M3 Pro unless noted.
 | Decode speed per core | lzma ~125 MB/s, bzip2 ~62, zlib ~900, lzfse ~1,900 |
 | Parallel decode | Chunks are independent: 11 threads decode 7 to 8.5x faster |
 | Signature check | 0.25 to 2.3 s either way |
-| Write speed | GIMP 0.61 s vs 2.94 s in Python. With many small files (GIMP, 12k files), writing is the bottleneck |
-| Estimated install work (during the popup) | GIMP ~0.7 s, Firefox ~0.7 s, Docker ~2.5 s, plus the signature check |
-| Round 2 background staging (2026-11-16) | CPU impact 2.6%, Docker ready in 14.7 s, Install mid-way to installed 1.8 s for GIMP. Accepted: under 1.5 s would mean verifying while copying |
-| Round 3 disk impact, rested SSD | Clean build: no slowdown. 3 GB folder copy: 2.9%. Cold read of 12k small files: 6.7% (about 0.1 s, only in the ~15 s after a big download). Accepted |
-| Idle footprint (2026-11-17, one hour, release build) | 17 MB average, 20.8 MB peak, 0.00% CPU. The always-running login item stays |
+| Write speed | GIMP 0.61 s vs 2.94 s in Python |
+| Estimated install work (during the popup) | GIMP ~0.7 s, Firefox ~0.7 s, Docker ~2.5 s, plus signature check |
+| Round 2 background staging (2026-11-16) | CPU impact 2.6%, Docker ready in 14.7 s |
+| Round 3 disk impact, rested SSD | Clean build: no slowdown, 3 GB copy 2.9%, 12k small files 6.7% |
+| Idle footprint (2026-11-17, one hour, release build) | 17 MB average, 20.8 MB peak, 0.00% CPU |
+
+- **Write speed:** with many small files (GIMP, 12k files), writing is the bottleneck.
+- **Round 2:** Install mid-way to installed takes 1.8 s for GIMP. Accepted: under 1.5 s would mean verifying while copying.
+- **Round 3:** the 12k small files are a cold read. It costs about 0.1 s, only in the ~15 s after a big download. Accepted.
+- **Idle footprint:** the always-running login item stays.
 
 Mount path vs Drop's estimate, fresh download (the first attach verifies the checksum and ditto decodes on one core):
 

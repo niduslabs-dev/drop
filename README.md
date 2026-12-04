@@ -101,7 +101,7 @@ Drop keeps macOS's own safety checks. Installed apps carry the same "downloaded 
 
 | Setting | Default | What it does |
 |---|---|---|
-| Ask when a new disk image arrives | On | Shows the panel for each new `.dmg`. Turn off to pause watching. |
+| Ask when a new disk image arrives | On | Shows the panel for each new `.dmg`. Off pauses watching. |
 | Folder | Downloads | The folder Drop watches. |
 | Install apps to | `/Applications` | Or Applications in your home folder. |
 | Move the disk image to the Trash | On | Once the app is installed. |
@@ -161,11 +161,18 @@ scripts/swift.sh test
 scripts/swift.sh run dmg-inspect path/to/App.dmg
 ```
 
-| Script | What it does |
-|---|---|
-| `scripts/swift.sh` | Runs `swift` with Homebrew's LLVM build settings removed, which otherwise break Xcode's toolchain |
-| `scripts/fixtures-*.sh` | Build small disk images with `hdiutil` into `.build/fixtures/` |
-| `scripts/build-app.sh` | Assembles `.build/Drop.app`, signed ad hoc |
+**`scripts/swift.sh`**
+
+- Runs `swift` with Homebrew's LLVM build settings removed.
+- Those settings otherwise break Xcode's toolchain.
+
+**`scripts/fixtures-*.sh`**
+
+- Build small disk images with `hdiutil` into `.build/fixtures/`.
+
+**`scripts/build-app.sh`**
+
+- Assembles `.build/Drop.app`, signed ad hoc.
 
 ---
 
