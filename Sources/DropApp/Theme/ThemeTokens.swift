@@ -55,6 +55,8 @@ enum ThemeTokens {
             static let focusRing = ThemeColour(light: .init(0x4C7747), dark: .init(0xA9C9A5), lightContrast: .init(0x477142), darkContrast: .init(0xB1D1AD))
             /// An off switch's track.
             static let switchOff = ThemeColour(light: .init(0xD1D4D1), dark: .init(0x464846), lightContrast: .init(0xCACDCB), darkContrast: .init(0x4F5250))
+            /// An on switch's knob, on the solid (actionPrimary): white in light; in a palette with a glowing dark solid, the solid's own label colour (onAction) in dark, since white on a light fill is about 2.3:1. The off knob stays white on switchOff.
+            static let switchKnob = ThemeColour(light: .init(0xFFFFFF), dark: .init(0x0C0E0D), lightContrast: .init(0xFFFFFF), darkContrast: .init(0x0C0E0D))
             /// Hovered or keyboard-highlighted menu row.
             static let highlight = ThemeColour(light: .init(0xE2EEE4), dark: .init(0x253328), lightContrast: .init(0xD6E7D9), darkContrast: .init(0x2A3C2E))
             /// The soft ring a select wears while its menu is open.

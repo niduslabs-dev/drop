@@ -505,9 +505,12 @@ enum Theme {
         /// Links and accent icons: a shade under moss on light, light moss on dark.
         static let link = T.Colour.Role.link.swiftUI
         static let onAccent = T.Colour.Role.onAction.swiftUI
-        /// White in both modes: the glyph on an app's coloured tile, and the switch knob. The
-        /// dark glow's `onAccent` turns dark, which these must not.
+        /// White in both modes: the glyph on an app's coloured tile, and an off switch's knob on
+        /// `switchOff`. The dark glow's `onAccent` turns dark, which these must not.
         static let onTile = T.Colour.Role.onAction.light.swiftUI
+        /// An on switch's knob, on the solid: white in light, the solid's own label colour in dark,
+        /// where a white knob on the glowing solid was about 2.3:1.
+        static let switchKnob = T.Colour.Role.switchKnob.swiftUI
         /// Body text.
         static let bodyText = T.Colour.Role.textPrimary.swiftUI
         /// Captions, subtitles, info lines.

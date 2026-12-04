@@ -511,7 +511,7 @@ private struct LoginItemsArt: View {
                 Capsule().fill(Theme.Colour.accent)
                     .frame(width: Art.switchWidth, height: Art.switchHeight)
                     .overlay(alignment: .trailing) {
-                        Circle().fill(Theme.Colour.onTile)
+                        Circle().fill(Theme.Colour.switchKnob)
                             .frame(width: Art.switchKnob, height: Art.switchKnob)
                             .padding(.trailing, Art.switchInset)
                     }
