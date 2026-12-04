@@ -35,6 +35,12 @@ FEED_URL=https://github.com/niduslabs-dev/drop/releases/latest/download/appcast.
 MIN_MACOS=15.0
 APP=.build/Drop.app
 
+# The committed design tokens are a copy of the assets repo's; warn when a local checkout's
+# one has moved on. CI has no assets repo, so it skips this.
+if [ -d ../assets/dist/tokens ]; then
+    scripts/sync-tokens.sh --check || echo "warning: building with stale design tokens" >&2
+fi
+
 scripts/swift.sh build -c "$CONFIG" --product Drop
 BIN_DIR=$(scripts/swift.sh build -c "$CONFIG" --show-bin-path)
 

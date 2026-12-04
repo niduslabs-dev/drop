@@ -178,7 +178,7 @@ struct InstallWindowView: View {
             case .warning:
                 primary("Don't Install", .notNow)
                 secondary("Show in Finder", .showImageInFinder)
-                link("Install Anyway", .installAnyway, colour: Theme.Colour.warning)
+                link("Install Anyway", .installAnyway, colour: Theme.Colour.warnLink)
             case .refused:
                 primary("Close", .close)
                 secondary("Show in Finder", .showImageInFinder)

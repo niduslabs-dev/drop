@@ -1,83 +1,87 @@
 import AppKit
 import SwiftUI
 
-/// Sizes, spacing, colours and motion from the approved design boards
-/// (`.claude/canvas/project`) and the Nidus component kit (`Components.dc.html`). Views read
-/// every number from here; none adds its own.
+private typealias T = ThemeTokens
+
+/// Sizes, spacing, colours and motion from the approved design boards and the Nidus component
+/// kit. Views read every number from here; none adds its own. Every shared value reads
+/// `ThemeTokens` (`Theme/ThemeTokens.swift`, Drop's palette from the assets repo, copied by
+/// `scripts/sync-tokens.sh`): change one in `assets/tokens.json`, never here. The kit half
+/// (Space to Row, Colour, Motion) matches Pane's `Kit.swift` name for name; the values written
+/// out are Drop's own, with no token yet (`studio/drop/adoption.md`, item 8).
 enum Theme {
     /// The studio spacing scale (`studio/design/mac-apps.md` 1.1). Every gap and inset is one of
     /// these; anything off the scale says which optical fix it is where it's declared.
     enum Space {
-        static let xxxs: CGFloat = 2
-        static let xxs: CGFloat = 4
-        static let xs: CGFloat = 6
-        static let s: CGFloat = 8
-        static let m: CGFloat = 12
-        static let l: CGFloat = 16
-        static let xl: CGFloat = 24
-        static let xxl: CGFloat = 32
+        static let xxxs = T.Space.xxxs
+        static let xxs = T.Space.xxs
+        static let xs = T.Space.xs
+        static let s = T.Space.s
+        static let m = T.Space.m
+        static let l = T.Space.l
+        static let xl = T.Space.xl
+        static let xxl = T.Space.xxl
     }
 
     /// The studio radii (`studio/design/mac-apps.md` 1.4): capsules for actions, `control` for
     /// value controls, `card` for containers at window scale.
     enum Radius {
-        static let control: CGFloat = 8
-        static let card: CGFloat = 14
+        static let control = T.Radius.control
+        static let card = T.Radius.card
         /// The thin hairline every card and sheet list carries, with no shadow.
-        static let cardHairline: CGFloat = 0.5
-        /// Every hairline under Increase Contrast (`border.hairlineIncreasedContrast`).
-        static let hairlineIncreasedContrast: CGFloat = 1
+        static let cardHairline = T.Border.hairline
+        /// Every hairline under Increase Contrast.
+        static let hairlineIncreasedContrast = T.Border.hairlineIncreasedContrast
     }
 
     /// The install panel's content inset, the same on all four sides (every panel board).
     /// The centred window keeps it on the left, right and bottom; its top is the title bar.
-    static let panelInset: CGFloat = 18
+    static let panelInset = T.Size.NotificationPanel.inset
     /// The onboarding window's content inset on the left, right and bottom (boards
     /// Onboarding1 to Onboarding5); the top is the title bar band.
-    static let onboardingInset: CGFloat = 24
+    static let onboardingInset = T.Space.xl
 
     /// The panel card (boards 1-3, Update, Warning, Fallback, Password, Licence).
     enum Panel {
-        static let width: CGFloat = 400
-        static let spacing: CGFloat = 16
+        static let width = T.Size.NotificationPanel.width
+        static let spacing = T.Space.l
         /// The Licence board packs its taller content a little closer.
-        static let licenceSpacing: CGFloat = Space.m
-        static let cornerRadius: CGFloat = 18
-        /// The boards' card is the surface at 92% over the popover material.
+        static let licenceSpacing = T.Space.m
+        static let cornerRadius = T.Radius.panel
+        /// The boards' card is the surface at 92% over the popover material (Drop's own).
         static let surfaceOpacity: Double = 0.92
         /// The popup card's edge, a full point (the window-scale cards use `cardHairline`).
-        static let hairline: CGFloat = 1
-        static let titleSpacing: CGFloat = 2
-        static let updateTitleSpacing: CGFloat = 4
-        static let buttonRowTopPadding: CGFloat = 2
+        static let hairline = T.Border.control
+        static let titleSpacing = T.Space.xxxs
+        static let updateTitleSpacing = T.Space.xxs
+        static let buttonRowTopPadding = T.Space.xxxs
     }
 
-    /// Dark mode's "ink glass" (DarkMode board, option 3): a dark behind-window material with
-    /// an ink tint over it. Reduce Transparency gets solid ink instead. Light mode is the
-    /// white surface (over the popover material for the popup).
+    /// Dark mode's glass: a dark behind-window material with the palette's ground tinted over
+    /// it. Reduce Transparency gets the solid ground instead. Light mode is the white surface
+    /// (over the popover material for the popup).
     enum Glass {
         static let darkMaterial = NSVisualEffectView.Material.hudWindow
         static let lightPopupMaterial = NSVisualEffectView.Material.popover
         /// The popup and the centred window, and onboarding.
-        static let panelTint = Color(nsColor: NSColor(hex: 0x1C1B22))
-        static let panelTintOpacity: Double = 0.86
-        /// Settings' window behind its groups.
-        static let settingsTint = Color(nsColor: NSColor(hex: 0x18171D))
-        static let settingsTintOpacity: Double = 0.88
-        /// Reduce Transparency: solid ink (`surfaceBaseSolid` dark), the popup and the windows
-        /// alike, as in Pane.
-        static let solid = Color(nsColor: NSColor(hex: 0x232229))
+        static let panelTint = T.Colour.Role.glassTint.swiftUI
+        static let panelTintOpacity = T.Opacity.glassTint
+        /// Settings' window behind its groups: the window ground (`surfaceBase` dark), a step
+        /// deeper than the popup's tint, as Settings always was.
+        static let settingsTint = T.Colour.Role.surfaceBase.dark.opaque.swiftUI
+        static let settingsTintOpacity = Double(T.Colour.Role.surfaceBase.dark.alpha)
+        /// Reduce Transparency or Increase Contrast: the solid ground (`surfaceBaseSolid`), the
+        /// popup and the windows alike, as in Pane.
+        static let solid = T.Colour.Role.surfaceBaseSolid.dark.swiftUI
     }
 
-    /// Where the popup sits: the Arrival board's top right, this far inside the visible
-    /// frame (below the menu bar, left of the Dock if it's on the right).
     /// The Updates board: the update popup.
     enum Update {
-        /// Title to the "1.0 → 1.1" line.
+        /// Title to the "1.0 → 1.1" line (Drop's own, off the scale).
         static let titleSpacing: CGFloat = 3
         /// Between release-note lines.
-        static let noteSpacing: CGFloat = Space.xxs
-        static let bulletGap: CGFloat = Space.xs
+        static let noteSpacing = T.Space.xxs
+        static let bulletGap = T.Space.xs
     }
 
     /// The UpdatesInRow board: the version row in Settings.
@@ -90,8 +94,8 @@ enum Theme {
 
     /// The Sheet primitive, list state (`size.sheet`): What's new.
     enum Sheet {
-        static let width: CGFloat = 560
-        static let height: CGFloat = 480
+        static let width: CGFloat = T.Size.Sheet.width
+        static let height: CGFloat = T.Size.Sheet.height
         static let inset: CGFloat = Space.xl
         /// Title to description, description to the body card, body card to the footer.
         static let descriptionGap: CGFloat = Space.s
@@ -116,18 +120,14 @@ enum Theme {
         static let pageOverlap: CGFloat = 40
     }
 
+    /// Where the popup sits: the Arrival board's top right, this far inside the visible
+    /// frame (below the menu bar, left of the Dock if it's on the right).
     enum Popup {
-        static let screenInset: CGFloat = 12
-    }
-
-    /// The centred window an opened disk image gets (Arrival board, right).
-    enum CentredWindow {
-        /// Space between the title bar (read from the window) and the first line.
-        static let titleGap: CGFloat = 4
+        static let screenInset = T.Space.m
     }
 
     enum Icon {
-        static let size: CGFloat = 60
+        static let size = T.Size.NotificationPanel.media
         static let cornerRadius: CGFloat = 14
         static let licenceSize: CGFloat = 48
         static let licenceCornerRadius: CGFloat = 12
@@ -135,9 +135,9 @@ enum Theme {
         static let placeholderGlyphScale: CGFloat = 0.9
         static let placeholderFillOpacity: Double = 0.5
         static let licenceGlyph: CGFloat = 26
-        /// Off the scale on purpose: the NotificationPanel row's icon-to-title gap (guide 3,
-        /// "row (gap 14)"), which optically balances the 60 pt tile against 17 pt text.
-        static let titleSpacing: CGFloat = 14
+        /// The NotificationPanel row's icon-to-title gap, which optically balances the 60 pt tile
+        /// against 17 pt text.
+        static let titleSpacing = T.Size.NotificationPanel.mediaGap
         /// The green check on board 3's icon.
         static let badge: CGFloat = 24
         static let badgeBorder: CGFloat = 2
@@ -146,51 +146,51 @@ enum Theme {
     }
 
     enum Font {
-        static let title = SwiftUI.Font.system(size: 17, weight: .semibold)
-        static let licenceTitle = SwiftUI.Font.system(size: 15, weight: .semibold)
-        static let subtitle = SwiftUI.Font.system(size: 12)
-        static let body = SwiftUI.Font.system(size: 13)
-        static let small = SwiftUI.Font.system(size: 12)
-        static let caption = SwiftUI.Font.system(size: 11)
+        static let title = T.TypeScale.panelTitle.font
+        static let licenceTitle = T.TypeScale.sectionTitle.font
+        static let subtitle = T.TypeScale.callout.font
+        static let body = T.TypeScale.body.font
+        static let small = T.TypeScale.callout.font
+        static let caption = T.TypeScale.caption.font
         static let captionStrong = SwiftUI.Font.system(size: 11, weight: .semibold)
-        static let calloutTitle = SwiftUI.Font.system(size: 13, weight: .semibold)
-        static let button = SwiftUI.Font.system(size: 13, weight: .medium)
-        static let primaryButton = SwiftUI.Font.system(size: 13, weight: .semibold)
+        static let calloutTitle = T.TypeScale.bodyEmphasis.font
+        static let button = T.TypeScale.bodyMedium.font
+        static let primaryButton = T.TypeScale.bodyEmphasis.font
         /// The hero capsules (240 × 38) on the install window and onboarding: 14 pt, as on
-        /// the InstallWindow board.
+        /// the InstallWindow board (Drop's own; no 14 in the type scale).
         static let heroButton = SwiftUI.Font.system(size: 14)
         static let heroPrimaryButton = SwiftUI.Font.system(size: 14, weight: .semibold)
-        /// `windowTitle`: an app's name centred in the install window.
-        static let windowTitle = SwiftUI.Font.system(size: 22, weight: .semibold)
-        /// `pageTitle`: "Settings".
-        static let pageTitle = SwiftUI.Font.system(size: 20, weight: .semibold)
-        /// `sectionTitle`: sheet titles.
-        static let sectionTitle = SwiftUI.Font.system(size: 15, weight: .semibold)
-        /// `groupLabel`: the label above a Settings card.
-        static let groupLabel = SwiftUI.Font.system(size: 11, weight: .medium)
+        /// An app's name centred in the install window.
+        static let windowTitle = T.TypeScale.windowTitle.font
+        /// "Settings".
+        static let pageTitle = T.TypeScale.pageTitle.font
+        /// Sheet titles.
+        static let sectionTitle = T.TypeScale.sectionTitle.font
+        /// The label above a Settings card.
+        static let groupLabel = T.TypeScale.groupLabel.font
         /// The disclosure chevron and the ⓘ glyph.
         static let chevron = SwiftUI.Font.system(size: 11, weight: .semibold)
-        static let link = SwiftUI.Font.system(size: 12)
-        /// Title tracking: -0.01em of 17 pt.
-        static let titleTracking: CGFloat = -0.17
+        static let link = T.TypeScale.callout.font
+        static let titleTracking = T.TypeScale.panelTitle.tracking
     }
 
     /// The kit's info cards: neutral (ok), warn and error.
     enum Card {
-        static let verticalPadding: CGFloat = Space.m
-        static let horizontalPadding: CGFloat = Space.m
+        static let verticalPadding = T.Size.NotificationPanel.detailsPadY
+        static let horizontalPadding = T.Space.m
         /// The popup's 400 pt scale keeps a smaller radius than window cards (guide, InfoCard).
-        static let cornerRadius: CGFloat = 10
-        static let rowSpacing: CGFloat = Space.s
-        static let iconSpacing: CGFloat = 8
+        static let cornerRadius = T.Size.InfoCard.panelRadius
+        static let rowSpacing = T.Size.NotificationPanel.detailsRowGap
+        static let iconSpacing = T.Space.s
         static let calloutSpacing: CGFloat = 10
         static let calloutLineSpacing: CGFloat = 4
-        static let rowIcon: CGFloat = 14
+        static let rowIcon = T.Size.Icon.row
         static let rowGlyph: CGFloat = 12
-        static let calloutIcon: CGFloat = 16
-        static let calloutGlyph: CGFloat = 13
+        static let calloutIcon = T.Size.Icon.rowLarge
+        static let calloutGlyph = T.Size.Icon.body
         static let lineSpacing: CGFloat = 2.5
-        /// The neutral fill's ink share, for drawings that mix it into a solid colour.
+        /// Onboarding's drawn cards mix this much ink into the surface (Drop's own, for the
+        /// art only; the kit's cards draw `surfaceCard`).
         static let fillOpacity: Double = 0.04
         static let darkFillOpacity: Double = 0.06
     }
@@ -198,142 +198,141 @@ enum Theme {
     /// The kit's buttons: capsules for actions, radius 8 for value controls (select, field).
     enum Button {
         /// The three heights: small 28, standard 30, hero 38 (guide, Controls).
-        static let height: CGFloat = 30
-        static let padding: CGFloat = 16
-        static let heroHeight: CGFloat = 38
-        static let heroWidth: CGFloat = 240
+        static let height = T.Size.Button.height
+        static let padding = T.Size.Button.paddingX
+        static let heroHeight = T.Size.Button.heroHeight
+        static let heroWidth = T.Size.Button.heroWidth
         /// Settings' Change… and Quit Drop.
-        static let smallHeight: CGFloat = 28
-        static let smallPadding: CGFloat = 14
-        static let spacing: CGFloat = 8
-        static let linkPadding: CGFloat = 2
-        static let linkFocusRadius: CGFloat = 4
+        static let smallHeight = T.Size.Button.smallHeight
+        static let smallPadding = T.Size.Button.smallPaddingX
+        static let spacing = T.Space.s
+        static let linkPadding = T.Space.xxxs
+        static let linkFocusRadius = T.Radius.xs
         /// Secondary hover and press: ink over the paper, as on the board.
-        static let hoverShade: Double = 0.04
-        static let pressShade: Double = 0.08
-        static let hairline: CGFloat = 1
+        static let hoverShade = T.Opacity.hoverShade
+        static let pressShade = T.Opacity.pressShade
+        static let hairline = T.Border.control
     }
 
     /// The kit's value controls.
     enum Control {
-        static let cornerRadius: CGFloat = 8
+        static let cornerRadius = T.Radius.control
         /// The focusVisible ring: solid moss, 2 pt, 2 pt outside the control's shape.
-        static let focusRing: CGFloat = 2
-        static let focusRingOffset: CGFloat = 2
-        static let disabledOpacity: Double = 0.45
-        static let switchWidth: CGFloat = 34
-        static let switchHeight: CGFloat = 20
-        static let switchKnob: CGFloat = 16
-        static let switchInset: CGFloat = 2
-        static let switchBorder: CGFloat = 1
-        static let knobShadowOpacity: Double = 0.25
-        static let knobShadowRadius: CGFloat = 1
-        static let knobShadowY: CGFloat = 1
-        static let switchLabelSpacing: CGFloat = Space.l
-        static let captionSpacing: CGFloat = 2
-        static let fieldVerticalPadding: CGFloat = 7
-        static let fieldHorizontalPadding: CGFloat = 11
-        static let fieldBorder: CGFloat = 1
+        static let focusRing = T.Border.focusRing
+        static let focusRingOffset = T.Border.focusOffset
+        static let disabledOpacity = T.Opacity.disabled
+        static let switchWidth = T.Size.Switch.width
+        static let switchHeight = T.Size.Switch.height
+        static let switchKnob = T.Size.Switch.knob
+        static let switchInset = T.Size.Switch.inset
+        static let switchBorder = T.Border.control
+        static let knobShadowOpacity = Double(T.Shadow.knob.colour.light.alpha)
+        /// SwiftUI's shadow radius is half the token's blur.
+        static let knobShadowRadius = T.Shadow.knob.blur / 2
+        static let knobShadowY = T.Shadow.knob.y
+        static let switchLabelSpacing = T.Space.l
+        static let captionSpacing = T.Space.xxxs
+        static let fieldVerticalPadding = T.Size.Field.paddingY
+        static let fieldHorizontalPadding = T.Size.Field.paddingX
+        static let fieldBorder = T.Border.control
     }
 
     /// The Nidus select (`NidusSelect`) and its menu (SelectMenu board).
     enum Select {
-        static let height: CGFloat = 28
-        static let minWidth: CGFloat = 144
-        static let cornerRadius: CGFloat = Radius.control
-        static let leading: CGFloat = 10
-        static let trailing: CGFloat = Space.s
+        static let height = T.Size.Select.height
+        static let minWidth = T.Size.Select.minWidth
+        static let cornerRadius = T.Radius.control
+        static let leading = T.Size.Select.paddingLeading
+        static let trailing = T.Space.s
         /// Between the value and the chevron.
-        static let spacing: CGFloat = Space.s
+        static let spacing = T.Space.s
         /// Between the folder icon and the path, in the closed select.
-        static let iconSpacing: CGFloat = Space.xs
-        static let icon: CGFloat = 16
-        static let chevron: CGFloat = 9
-        static let fontSize: CGFloat = 13
+        static let iconSpacing = T.Space.xs
+        static let icon = T.Size.Select.icon
+        static let chevron = T.Size.Select.chevron
+        static let fontSize = T.TypeScale.body.size
         /// The soft moss ring the select wears while its menu is open, outside its edge.
-        static let openRing: CGFloat = 3
-        static let openRingOpacityLight: Double = 0.25
-        static let openRingOpacityDark: Double = 0.35
+        static let openRing = T.Border.openRing
 
         /// Between the select's bottom edge and the menu's top edge.
-        static let menuGap: CGFloat = Space.xxs
-        static let menuRadius: CGFloat = 10
-        static let menuPadding: CGFloat = Space.xs
-        static let menuHairline: CGFloat = 0.5
-        /// Ink glass in dark: #24232B at 96% over the behind-window blur.
-        static let menuDarkTint: UInt32 = 0x24232B
-        static let menuDarkTintOpacity: Double = 0.96
-        static let rowHeight: CGFloat = 32
-        static let rowRadius: CGFloat = 7
-        static let rowGap: CGFloat = Space.xxxs
-        static let rowPadding: CGFloat = 10
-        static let rowIconSpacing: CGFloat = 10
-        static let check: CGFloat = 14
+        static let menuGap = T.Space.xxs
+        static let menuRadius = T.Radius.menu
+        static let menuPadding = T.Space.xs
+        static let menuHairline = T.Border.hairline
+        static let rowHeight = T.Size.Select.rowHeight
+        static let rowRadius = T.Radius.menuRow
+        static let rowGap = T.Space.xxxs
+        static let rowPadding = T.Size.Select.rowPaddingX
+        static let rowIconSpacing = T.Size.Select.rowIconGap
+        /// The tick's slot, and the tick itself.
+        static let check = T.Size.Select.checkSlot
         static let checkWeight: SwiftUI.Font.Weight = .bold
-        static let checkSize: CGFloat = 12
-        /// Hover and keyboard highlight: moss over the surface.
-        static let highlightLight: Double = 0.10
-        static let highlightDark: Double = 0.16
+        static let checkSize = T.Size.Select.check
         /// Typed letters count as one search while they come this close together.
-        static let typeaheadWindow: TimeInterval = 1
+        static let typeaheadWindow = T.Motion.Duration.typeahead
     }
 
     enum Header {
-        static let spacing: CGFloat = 6
-        static let icon: CGFloat = 11
+        static let spacing = T.Space.xs
+        static let icon = T.Size.NotificationPanel.header
         /// Drop's own app icon before the "Drop" label.
-        static let appIcon: CGFloat = 14
+        static let appIcon = T.Size.Icon.row
     }
 
     enum Progress {
-        static let height: CGFloat = 6
-        static let spacing: CGFloat = 8
-        static let trackOpacity: Double = 0.08
+        static let height = T.Size.Progress.height
+        static let spacing = T.Space.s
+    }
+
+    /// The centred window an opened disk image gets (Arrival board, right).
+    enum CentredWindow {
+        /// Space between the title bar (read from the window) and the first line.
+        static let titleGap = T.Space.xxs
     }
 
     enum Licence {
         static let textHeight: CGFloat = 250
-        static let textPadding: CGFloat = 12
-        static let textCornerRadius: CGFloat = 8
+        static let textPadding = T.Space.m
+        static let textCornerRadius = T.Radius.control
     }
 
     enum Password {
-        static let spacing: CGFloat = 6
+        static let spacing = T.Space.xs
     }
 
     /// The SettingsWindow primitive (SettingsV2 board).
     enum Settings {
-        static let width: CGFloat = 560
+        static let width = T.Size.SettingsWindow.width
         /// Taller content scrolls inside the window.
-        static let maxHeight: CGFloat = 720
+        static let maxHeight = T.Size.SettingsWindow.maxHeight
         /// Left, right and bottom of the page: the last card ends this far above the
         /// window's bottom edge, as the cards sit this far in from the sides.
-        static let inset: CGFloat = Space.xl
+        static let inset = T.Space.xl
         /// From the title bar's bottom (read from the window) to the page title, as the
         /// board draws it: 28 + 12 on today's title bar.
-        static let titleBarGap: CGFloat = Space.m
+        static let titleBarGap = T.Space.m
         /// How far the scroll-edge fade runs below the title bar: rows scrolled up under it
         /// fade out over this distance and are gone under the traffic lights. Equal to
         /// `titleBarGap`, so at rest the fade ends exactly at the title.
         static let scrollEdgeFade: CGFloat = titleBarGap
-        static let titleToGroups: CGFloat = Space.xxl
-        static let groupSpacing: CGFloat = Space.l
-        static let labelToCard: CGFloat = Space.xs
-        static let labelInset: CGFloat = Space.xxs
+        static let titleToGroups = T.Space.xxl
+        static let groupSpacing = T.Space.l
+        static let labelToCard = T.Space.xs
+        static let labelInset = T.Space.xxs
         /// Between a row's controls (the popup's Install to row).
-        static let rowSpacing: CGFloat = Space.s
+        static let rowSpacing = T.Space.s
         /// The ⓘ popover's text width.
         static let infoWidth: CGFloat = 260
     }
 
     /// The SettingsRow primitive: one setting, label left, control right.
     enum Row {
-        static let horizontalPadding: CGFloat = Space.l
-        static let verticalPadding: CGFloat = Space.m
-        static let labelControlGap: CGFloat = Space.l
-        static let titleInfoGap: CGFloat = Space.xs
-        static let captionGap: CGFloat = Space.xxxs
-        static let dividerInset: CGFloat = Space.l
+        static let horizontalPadding = T.Space.l
+        static let verticalPadding = T.Space.m
+        static let labelControlGap = T.Space.l
+        static let titleInfoGap = T.Space.xs
+        static let captionGap = T.Space.xxxs
+        static let dividerInset = T.Space.l
     }
 
     /// The AppWindow primitive: the centred install window an opened image gets
@@ -467,7 +466,7 @@ enum Theme {
             static let panelButtonWidth: CGFloat = 36
             static let panelButtonHeight: CGFloat = 16
             /// The sample app's icon colour on the boards (Linea's blue).
-            static let sampleAppTile = Color(nsColor: .nidus(light: 0x2F6FEB, dark: 0x2F6FEB))
+            static let sampleAppTile = ThemeColour(fixed: .init(0x2F6FEB)).swiftUI
             /// Board 3: the Drop badge on the disk image.
             static let badgeFrame: CGFloat = 96
             static let badge: CGFloat = 32
@@ -495,112 +494,119 @@ enum Theme {
         }
     }
 
-    /// The kit's colours as dynamic colours: light, dark, and an Increase Contrast variant
-    /// of each. Every text colour was measured on rendered pixels (`.claude/screens/app-v2/
-    /// measurements.md`); the hex values are the Components board's.
+    /// The kit's colours: the shared roles, each with its Increase Contrast values, resolved
+    /// through `ColourLook`.
     enum Colour {
-        /// Moss: the accent in both modes. White on it is 4.98:1.
-        static let accent = Color(nsColor: .nidus(light: 0x4F7A4A, dark: 0x4F7A4A, contrast: 0x3B5D38))
-        static let accentHover = Color(
-            nsColor: .nidus(light: 0x456B41, dark: 0x527F4C, contrast: 0x34522F, darkContrast: 0x3B5D38))
-        static let accentPressed = Color(
-            nsColor: .nidus(light: 0x3B5D38, dark: 0x456B41, contrast: 0x2C4529, darkContrast: 0x34522F))
-        /// Links and accent icons: a shade under moss on light (#466E41; moss itself measured
-        /// 4.48:1 on the info card and 4.2:1 on Settings' rows, under 4.5), light moss on dark.
-        static let link = Color(
-            nsColor: .nidus(light: 0x466E41, dark: 0x8DBB82, contrast: 0x3B5D38, darkContrast: 0xA9D19F))
-        static let onAccent = Color.white
-        /// Ink: body text.
-        static let bodyText = Color(
-            nsColor: .nidus(light: 0x17161C, dark: 0xF4F4F6, contrast: 0x000000, darkContrast: 0xFFFFFF))
-        /// Captions, subtitles, info lines. A shade under the kit's #6B6A73, which measured
-        /// 4.36:1 on Settings' grouped rows: 5.9:1 on white, 4.8:1 on those rows, 8:1 on dark.
-        static let secondaryText = Color(
-            nsColor: .nidus(light: 0x64636C, dark: 0xB9B8C2, contrast: 0x3E3D45, darkContrast: 0xDCDBE3))
+        /// The solid accent: moss in light, a glowing light moss in dark with the ground as its
+        /// label (`onAccent`).
+        static let accent = T.Colour.Role.actionPrimary.swiftUI
+        static let accentHover = T.Colour.Role.actionPrimaryHover.swiftUI
+        static let accentPressed = T.Colour.Role.actionPrimaryPressed.swiftUI
+        /// Links and accent icons: a shade under moss on light, light moss on dark.
+        static let link = T.Colour.Role.link.swiftUI
+        static let onAccent = T.Colour.Role.onAction.swiftUI
+        /// White in both modes: the glyph on an app's coloured tile, and the switch knob. The
+        /// dark glow's `onAccent` turns dark, which these must not.
+        static let onTile = T.Colour.Role.onAction.light.swiftUI
+        /// Body text.
+        static let bodyText = T.Colour.Role.textPrimary.swiftUI
+        /// Captions, subtitles, info lines.
+        static let secondaryText = T.Colour.Role.textSecondary.swiftUI
         /// Decoration and pending-step glyphs only, never text: 3:1 against the surface.
-        static let tertiaryText = Color(nsColor: .controlBoundary)
+        static let tertiaryText = T.Colour.Role.controlBoundary.swiftUI
         /// The panel and window surface.
-        static let surface = Color(nsColor: .nidus(light: 0xFFFFFF, dark: 0x232229))
+        static let surface = T.Colour.Role.surfaceBaseSolid.swiftUI
         /// Secondary buttons, the select and fields.
-        static let paper = Color(nsColor: .paper)
-        /// The board's hairline: ink at 12% (paper at 14% on dark); the boundary colour under
-        /// Increase Contrast.
-        static let hairline = Color(nsColor: .hairline)
+        static let paper = T.Colour.Role.surfaceRaised.swiftUI
+        /// Ink: the hover and press shade over paper controls (`opacity.hoverShade`, `pressShade`).
+        static let ink = T.Colour.Brand.ink.swiftUI
+        /// The shade over a borderless row: ink in light, paper in dark.
+        static let shade = T.Colour.Role.toolbarShade.swiftUI
+        /// The thin edge on cards and controls; the boundary colour under Increase Contrast.
+        static let hairline = T.Colour.Role.hairline.swiftUI
         /// Boundaries that carry a control's state (the off switch track, fields): 3:1.
-        static let controlBoundary = Color(nsColor: .controlBoundary)
-        static let focusRing = Color(nsColor: .focusRing)
-        static let switchOff = Color(nsColor: .nidus(light: 0xD8D7DE, dark: 0x4A4952))
+        static let controlBoundary = T.Colour.Role.controlBoundary.swiftUI
+        static let focusRing = T.Colour.Role.focusRing.swiftUI
+        /// The soft ring a select wears while its menu is open.
+        static let openRing = T.Colour.Role.openRing.swiftUI
+        /// The hovered or keyboard-highlighted menu row.
+        static let highlight = T.Colour.Role.highlight.swiftUI
+        /// The select's menu panel: blurred in dark, `menuSurfaceSolid` where no blur is drawn.
+        static let menuSurface = T.Colour.Role.surfaceMenu.swiftUI
+        static let menuSurfaceSolid = T.Colour.Role.surfaceMenu.opaque.swiftUI
+        /// The dim over a window behind a sheet (`color.role.scrim`).
+        static let scrim = T.Colour.Role.scrim.swiftUI
+        /// A progress bar's and the progress capsule's unfilled part.
+        static let track = T.Colour.Role.track.swiftUI
+        static let switchOff = T.Colour.Role.switchOff.swiftUI
         /// The neutral info card's fill.
-        static let infoFill = Color(nsColor: .infoFill)
+        static let infoFill = T.Colour.Role.surfaceCard.swiftUI
         /// Green status icons (signed, notarized, done steps).
-        static let good = Color(
-            nsColor: .nidus(light: 0x2F7A3A, dark: 0x8DBB82, contrast: 0x225C2B, darkContrast: 0xA9D19F))
-        /// The Installed check's fill, with white on it in both modes (5.3:1).
-        static let success = Color(nsColor: .nidus(light: 0x2F7A3A, dark: 0x2F7A3A, contrast: 0x225C2B))
-        /// The info callout's moss tint: nothing is wrong, here is what happens.
-        static let mossFill = Color(nsColor: .mossFill)
-        /// The info callout's icon: solid moss on light, light moss on dark.
-        static let mossIcon = Color(nsColor: .focusRing)
-        static let warnFill = Color(nsColor: .warnFill)
-        static let warnText = Color(
-            nsColor: .nidus(light: 0x6B4300, dark: 0xF5D3A1, contrast: 0x4A2F00, darkContrast: 0xFFE7C4))
-        static let warnTitle = Color(
-            nsColor: .nidus(light: 0x4A2F00, dark: 0xF5D3A1, contrast: 0x2E1D00, darkContrast: 0xFFE7C4))
-        /// The warn icon, and Install Anyway (4.67:1 on white).
-        static let warning = Color(
-            nsColor: .nidus(light: 0xB25E00, dark: 0xF0A44B, contrast: 0x8A4800, darkContrast: 0xFFC27A))
-        static let errorFill = Color(nsColor: .errorFill)
-        /// The error icon and error text (5.75:1 on white, 6.9:1 on the dark surface).
-        static let error = Color(
-            nsColor: .nidus(light: 0xC4271B, dark: 0xFF8A80, contrast: 0x9E1D13, darkContrast: 0xFFB0A8))
+        static let good = T.Colour.Role.Status.good.swiftUI
+        /// The Installed check's fill (teal), with `onAccent` on it.
+        static let success = T.Colour.Role.Status.success.swiftUI
+        static let warnFill = T.Colour.Role.Status.warningFill.swiftUI
+        static let warnText = T.Colour.Role.Status.warningText.swiftUI
+        /// The info callout's tint: nothing is wrong, here is what happens. Accent step 3, a
+        /// step stronger (step 4) under Increase Contrast.
+        static let mossFill = ThemeColour(
+            light: T.Scale.Accent.step3.light, dark: T.Scale.Accent.step3.dark,
+            lightContrast: T.Scale.Accent.step4.lightContrast, darkContrast: T.Scale.Accent.step4.darkContrast
+        ).swiftUI
+        /// The info callout's icon.
+        static let mossIcon = focusRing
+        /// The warn card's title, a step darker than `warnText` (Drop's own, no token yet).
+        static let warnTitle = ThemeColour(
+            light: .init(0x4A2F00), dark: .init(0xF5D3A1), lightContrast: .init(0x2E1D00),
+            darkContrast: .init(0xFFE7C4)
+        ).swiftUI
+        /// Install Anyway: the warning text step in light, where the warning hue itself is
+        /// under 4.5:1 on white, and the warning hue in dark, where it clears 4.5:1.
+        static let warnLink = ThemeColour(
+            light: T.Colour.Role.Status.warningText.light, dark: T.Colour.Role.Status.warning.dark,
+            lightContrast: T.Colour.Role.Status.warningText.lightContrast,
+            darkContrast: T.Colour.Role.Status.warning.darkContrast
+        ).swiftUI
+        /// The warn icon (3:1, not text).
+        static let warning = T.Colour.Role.Status.warning.swiftUI
+        static let errorFill = T.Colour.Role.Status.dangerFill.swiftUI
+        /// The error icon and error text.
+        static let error = T.Colour.Role.Status.danger.swiftUI
         static let placeholderTile = Color(nsColor: .quaternaryLabelColor)
-        static let separator = Color(nsColor: .hairline)
+        static let separator = hairline
         static let textBackground = Color(nsColor: .textBackgroundColor)
         static let folder = link
-        /// Menu panels and sheets (`color.role.surfaceMenu`): white; dark is ink at 96% over
-        /// the behind-window blur, solid where none is drawn.
-        static let menuSurface = Color(
-            nsColor: .nidus(
-                light: NSColor(hex: 0xFFFFFF), dark: NSColor(hex: 0x24232B, alpha: 0.96),
-                contrast: NSColor(hex: 0xFFFFFF), darkContrast: NSColor(hex: 0x24232B)))
-        static let menuSurfaceSolid = Color(nsColor: .nidus(light: 0xFFFFFF, dark: 0x24232B))
-        /// The dim over a window behind a sheet (`color.role.scrim`).
-        static let scrim = Color(
-            nsColor: .nidus(
-                light: NSColor(hex: 0x17161C, alpha: 0.2), dark: NSColor(hex: 0x000000, alpha: 0.36),
-                contrast: NSColor(hex: 0x17161C, alpha: 0.2), darkContrast: NSColor(hex: 0x000000, alpha: 0.36)))
     }
 
     /// Motion values from Purge (`.claude/research/purge-design.md`), re-implemented. Every
     /// animation has a Reduce Motion path, written beside its use.
     enum Motion {
         /// Popup entrance: the window slides in by its width, the content sharpens and settles.
-        static let popupResponse: Double = 0.4
-        static let popupDamping: Double = 0.9
+        static let popupResponse = T.Motion.Spring.slideIn.response
+        static let popupDamping = T.Motion.Spring.slideIn.dampingFraction
         static let popupBlur: CGFloat = 6
-        static let popupOffset: CGFloat = 8
-        static var popup: Animation { .spring(response: popupResponse, dampingFraction: popupDamping) }
+        static let popupOffset = T.Motion.Distance.slideOffset
+        static var popup: Animation { T.Motion.Spring.slideIn.animation }
         /// Reduce Motion: a fade, no slide or blur.
-        static let fadeDuration: Double = 0.2
+        static let fadeDuration = T.Motion.Duration.fade
         static var fade: Animation { .easeOut(duration: fadeDuration) }
         /// How close to its target the window frame spring counts as settled, in points.
         static let settleEpsilon: Double = 0.001
 
         /// Status line swap: blur, drift and fade (Purge's blurFade).
-        static let swapBlur: CGFloat = 6
-        static let swapOffset: CGFloat = 5
-        static var swap: Animation { .spring(response: 0.4, dampingFraction: 0.9) }
+        static let swapBlur = T.Motion.Distance.swapBlur
+        static let swapOffset = T.Motion.Distance.swapOffset
+        static var swap: Animation { T.Motion.Spring.swap.animation }
 
         /// The progress bar never passes this until the install is done.
-        static let progressCeiling: Double = 0.9
+        static let progressCeiling = T.Motion.progressCeiling
         static var progress: Animation { .easeInOut(duration: 0.3) }
         /// The filling button stays up at least this long, so a fast install doesn't flash past.
+        /// Drop's 900 ms, not `minDwell` (600 ms), until Drop decides (MIGRATION, Drop row 5).
         static let installingHold: Duration = .milliseconds(900)
         /// Less work than this left at the click: no fill at all, straight to done (Progress
         /// board, "Usual case").
         static let skipProgressBelow: Duration = .milliseconds(400)
-        /// The progress capsule's unfilled part: moss at this opacity.
-        static let progressTrackOpacity: Double = 0.22
         /// The capsule while Drop waits for an app to quit: a band this share of its width,
         /// moss at this opacity at its middle, crossing once per `shimmerDuration` seconds.
         static let shimmerBand: Double = 0.45
@@ -610,7 +616,7 @@ enum Theme {
         /// The drawn Installed check.
         static var checkDraw: Animation { .easeInOut(duration: 0.6) }
         static let checkScaleFrom: CGFloat = 0.85
-        static var checkScale: Animation { .spring(response: 0.35, dampingFraction: 0.7) }
+        static var checkScale: Animation { T.Motion.Spring.check.animation }
         /// The beat between the badge scaling in and the stroke starting.
         static let checkBeat: Double = 0.15
 
@@ -628,12 +634,12 @@ enum Theme {
 
         /// Numbers that change roll: progress, sizes. Also how a rolling number's width
         /// and its unchanged characters follow the change.
-        static var numbers: Animation { .easeInOut(duration: 0.45) }
-        /// Each changed character of a rolling number, after `.numericText()`: it arrives
-        /// from `rollRise` points below (above, when the value falls) at `rollScale` and
-        /// settles on `rollSpring`, overshooting a little. It fades in evenly over
-        /// `rollFadeDuration`, and its `rollBlur` clears sooner, over `rollBlurDuration`.
-        /// The character it replaces leaves the same way, in reverse.
+        static var numbers: Animation { .easeInOut(duration: T.Motion.Duration.numbers) }
+        /// Each changed character of a rolling number (`RollingNumber`), after `.numericText()`:
+        /// it arrives from `rollRise` points below (above, when the value falls) at `rollScale`
+        /// and settles on `rollSpring`, overshooting a little. It fades in evenly over
+        /// `rollFadeDuration`, and its `rollBlur` clears sooner, over `rollBlurDuration`. The
+        /// character it replaces leaves the same way, in reverse. Drop's values, not tokens yet.
         static let rollRise: CGFloat = 6
         static let rollScale: CGFloat = 0.8
         static let rollBlur: CGFloat = 1.5
@@ -655,16 +661,16 @@ enum Theme {
         static let rollMeasureLimit: Duration = .milliseconds(250)
 
         /// Onboarding: the old page blurs out, the new page's elements blur in in turn.
-        static let pageBlur: CGFloat = 8
-        static var page: Animation { .easeInOut(duration: 0.35) }
-        static let staggerBlur: CGFloat = 10
-        static let staggerDuration: Double = 0.45
-        static let staggerStep: Double = 0.08
+        static let pageBlur = T.Motion.Distance.pageBlur
+        static var page: Animation { .easeInOut(duration: T.Motion.Duration.page) }
+        static let staggerBlur = T.Motion.Distance.staggerBlur
+        static let staggerDuration = T.Motion.Duration.stagger
+        static let staggerStep = T.Motion.Duration.staggerStep
 
         /// Control states (Purge's button rules).
-        static var hover: Animation { .easeOut(duration: 0.12) }
-        static var enable: Animation { .easeInOut(duration: 0.28) }
-        static var toggle: Animation { .spring(response: 0.25, dampingFraction: 0.85) }
+        static var hover: Animation { .easeOut(duration: T.Motion.Duration.hover) }
+        static var enable: Animation { .easeInOut(duration: T.Motion.Duration.enable) }
+        static var toggle: Animation { T.Motion.Spring.toggle.animation }
     }
 
     /// How long things linger. Named so the timings can be tuned in one place.
@@ -721,64 +727,8 @@ enum ColourLook {
 }
 
 extension NSColor {
-    /// A colour from the kit: `light` and `dark`, and their Increase Contrast variants
-    /// (`contrast` for light, `darkContrast` for dark; each falls back to its mode's value).
-    static func nidus(
-        light: UInt32, dark: UInt32, contrast: UInt32? = nil, darkContrast: UInt32? = nil, alpha: CGFloat = 1
-    ) -> NSColor {
-        NSColor(name: nil) { appearance in
-            let hex: UInt32
-            switch ColourLook(appearance) {
-            case .dark: hex = dark
-            case .lightContrast: hex = contrast ?? light
-            case .darkContrast: hex = darkContrast ?? dark
-            case .light: hex = light
-            }
-            return NSColor(hex: hex, alpha: alpha)
-        }
-    }
-
-    /// One colour per appearance, for the translucent tokens.
-    static func nidus(light: NSColor, dark: NSColor, contrast: NSColor, darkContrast: NSColor) -> NSColor {
-        NSColor(name: nil) { appearance in
-            switch ColourLook(appearance) {
-            case .dark: dark
-            case .lightContrast: contrast
-            case .darkContrast: darkContrast
-            case .light: light
-            }
-        }
-    }
-
     convenience init(hex: UInt32, alpha: CGFloat = 1) {
         let channel = { (shift: UInt32) in CGFloat((hex >> shift) & 0xFF) / 255 }
         self.init(srgbRed: channel(16), green: channel(8), blue: channel(0), alpha: alpha)
     }
-
-    private static let ink: UInt32 = 0x17161C
-    private static let paperHex: UInt32 = 0xF4F4F6
-
-    static let controlBoundary = nidus(light: 0x8A8992, dark: 0x7A7983, contrast: 0x5E5D66, darkContrast: 0xA09FA8)
-    /// Secondary buttons, the select and fields: paper on light, #2C2B33 at 90% on the dark
-    /// glass (solid under Increase Contrast).
-    static let paper = nidus(
-        light: NSColor(hex: paperHex), dark: NSColor(hex: 0x2C2B33, alpha: 0.9), contrast: NSColor(hex: paperHex),
-        darkContrast: NSColor(hex: 0x2C2B33))
-    static let hairline = nidus(
-        light: NSColor(hex: ink, alpha: 0.12), dark: NSColor(hex: paperHex, alpha: 0.12),
-        contrast: .controlBoundary, darkContrast: .controlBoundary)
-    /// Solid moss, so the ring clears 3:1 on every surface (5:1 on white, 7.9:1 on ink).
-    static let focusRing = nidus(light: 0x4F7A4A, dark: 0x8DBB82, contrast: 0x3B5D38, darkContrast: 0xA9D19F)
-    static let infoFill = nidus(
-        light: NSColor(hex: ink, alpha: 0.04), dark: NSColor(hex: paperHex, alpha: 0.06),
-        contrast: NSColor(hex: ink, alpha: 0.08), darkContrast: NSColor(hex: paperHex, alpha: 0.12))
-    static let mossFill = nidus(
-        light: NSColor(hex: 0xEEF3EC), dark: NSColor(hex: 0x8DBB82, alpha: 0.14), contrast: NSColor(hex: 0xE4EDE1),
-        darkContrast: NSColor(hex: 0x8DBB82, alpha: 0.2))
-    static let warnFill = nidus(
-        light: NSColor(hex: 0xFFF4E0), dark: NSColor(hex: 0xFFAA3C, alpha: 0.14), contrast: NSColor(hex: 0xFFF4E0),
-        darkContrast: NSColor(hex: 0xFFAA3C, alpha: 0.2))
-    static let errorFill = nidus(
-        light: NSColor(hex: 0xFDECEA), dark: NSColor(hex: 0xFF5A50, alpha: 0.14), contrast: NSColor(hex: 0xFDECEA),
-        darkContrast: NSColor(hex: 0xFF5A50, alpha: 0.2))
 }

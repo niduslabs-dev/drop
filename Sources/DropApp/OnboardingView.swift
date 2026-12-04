@@ -375,7 +375,7 @@ private struct ApplicationsFolder: View {
                 $0.addLine(to: CGPoint(x: 40, y: 42))
             }
             .stroke(
-                Theme.Colour.onAccent,
+                Theme.Colour.onTile,
                 style: StrokeStyle(
                     lineWidth: Theme.Onboarding.Art.arrowStroke * size / glyphBox.width, lineCap: .round,
                     lineJoin: .round))
@@ -511,7 +511,7 @@ private struct LoginItemsArt: View {
                 Capsule().fill(Theme.Colour.accent)
                     .frame(width: Art.switchWidth, height: Art.switchHeight)
                     .overlay(alignment: .trailing) {
-                        Circle().fill(Theme.Colour.onAccent)
+                        Circle().fill(Theme.Colour.onTile)
                             .frame(width: Art.switchKnob, height: Art.switchKnob)
                             .padding(.trailing, Art.switchInset)
                     }

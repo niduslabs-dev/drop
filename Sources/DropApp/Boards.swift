@@ -411,7 +411,7 @@ struct WarningBoard: View {
             Callout(title: "Apple hasn't checked this app.", message: message)
             ButtonRow {
                 Button("Install Anyway") { model.send(.installAnyway) }
-                    .buttonStyle(.nidusLink(Theme.Colour.warning))
+                    .buttonStyle(.nidusLink(Theme.Colour.warnLink))
             } trailing: {
                 Button("Show in Finder") { model.send(.showImageInFinder) }.buttonStyle(.nidusSecondary)
                 Button("Don't Install") { model.send(.notNow) }.buttonStyle(.nidusPrimary)

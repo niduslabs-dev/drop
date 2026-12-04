@@ -238,7 +238,7 @@ struct AppIconView: View {
                     .fill(colour)
                     .overlay {
                         Image(systemName: symbol).font(.system(size: glyph, weight: .semibold))
-                            .foregroundStyle(Theme.Colour.onAccent)
+                            .foregroundStyle(Theme.Colour.onTile)
                     }
             case .placeholder(let symbol):
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)

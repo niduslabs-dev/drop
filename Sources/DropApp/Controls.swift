@@ -244,7 +244,7 @@ private struct NidusButtonBody: View {
             configuration.label
                 .background {
                     shape.fill(
-                        Color.primary.opacity(
+                        Theme.Colour.shade.opacity(
                             isPressed ? Theme.Button.pressShade : isHovered ? Theme.Button.hoverShade : 0))
                 }
         }
@@ -259,7 +259,8 @@ private struct NidusButtonBody: View {
         shape.fill(Theme.Colour.paper)
             .overlay {
                 shape.fill(
-                    Color.black.opacity(isPressed ? Theme.Button.pressShade : isHovered ? Theme.Button.hoverShade : 0))
+                    Theme.Colour.ink.opacity(
+                        isPressed ? Theme.Button.pressShade : isHovered ? Theme.Button.hoverShade : 0))
             }
     }
 
@@ -348,7 +349,7 @@ private struct NidusSwitchBody: View {
                     .opacity(!configuration.isOn && contrast == .increased ? 1 : 0)
             }
             .overlay(alignment: configuration.isOn ? .trailing : .leading) {
-                Circle().fill(Color.white)
+                Circle().fill(Theme.Colour.onTile)
                     .shadow(
                         color: .black.opacity(Theme.Control.knobShadowOpacity), radius: Theme.Control.knobShadowRadius,
                         y: Theme.Control.knobShadowY
@@ -500,7 +501,7 @@ struct StepCapsule: View {
         return GeometryReader { geometry in
             let width = geometry.size.width * step.fill
             ZStack(alignment: .leading) {
-                shape.fill(Theme.Colour.accent.opacity(Theme.Motion.progressTrackOpacity))
+                shape.fill(Theme.Colour.track)
                 if case .quitting = step, !reduceMotion {
                     Shimmer().transition(.opacity)
                 }

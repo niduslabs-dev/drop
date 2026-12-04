@@ -266,7 +266,6 @@ struct NidusSelect<Value: Hashable>: View {
     }
 
     @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.colorScheme) private var colorScheme
     @FocusState private var isFocused: Bool
     @State private var anchor = ViewAnchor()
     @State private var menu = SelectMenuHandle()
@@ -292,7 +291,7 @@ struct NidusSelect<Value: Hashable>: View {
         .fixedSize()
         .background {
             shape.fill(Theme.Colour.paper)
-                .overlay { shape.fill(Color.black.opacity(isHovered ? Theme.Button.hoverShade : 0)) }
+                .overlay { shape.fill(Theme.Colour.ink.opacity(isHovered ? Theme.Button.hoverShade : 0)) }
         }
         .overlay { Hairline(shape: shape, width: Theme.Button.hairline) }
         .overlay {
@@ -300,7 +299,7 @@ struct NidusSelect<Value: Hashable>: View {
             // accessibility frame stays the select's own.
             if menu.isOpen {
                 shape.inset(by: -Theme.Select.openRing / 2)
-                    .stroke(Theme.Colour.focusRing.opacity(openRingOpacity), lineWidth: Theme.Select.openRing)
+                    .stroke(Theme.Colour.openRing, lineWidth: Theme.Select.openRing)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                     .transition(.opacity)
@@ -330,10 +329,6 @@ struct NidusSelect<Value: Hashable>: View {
         #if DEBUG
             .onAppear { SelectDemo.openers[label] = { open(byKeyboard: $0) } }
         #endif
-    }
-
-    private var openRingOpacity: Double {
-        colorScheme == .dark ? Theme.Select.openRingOpacityDark : Theme.Select.openRingOpacityLight
     }
 
     /// Opens on mouse down, like a native pop-up button.
@@ -810,7 +805,6 @@ private struct SelectMenuRowView: View {
     let row: SelectMenuRow
     let isSelected: Bool
     let isHighlighted: Bool
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(spacing: Theme.Select.rowIconSpacing) {
@@ -826,12 +820,8 @@ private struct SelectMenuRowView: View {
         .frame(maxWidth: .infinity, minHeight: Theme.Select.rowHeight, maxHeight: Theme.Select.rowHeight)
         .background {
             RoundedRectangle(cornerRadius: Theme.Select.rowRadius, style: .continuous)
-                .fill(Theme.Colour.focusRing.opacity(isHighlighted ? highlight : 0))
+                .fill(isHighlighted ? Theme.Colour.highlight : .clear)
         }
-    }
-
-    private var highlight: Double {
-        colorScheme == .dark ? Theme.Select.highlightDark : Theme.Select.highlightLight
     }
 }
 
@@ -843,15 +833,10 @@ private struct SelectMenuSurface: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        if colorScheme == .dark {
-            let solid = reduceTransparency || contrast == .increased
-            ZStack {
-                if !solid { BehindWindowBlur() }
-                Color(nsColor: NSColor(hex: Theme.Select.menuDarkTint))
-                    .opacity(solid ? 1 : Theme.Select.menuDarkTintOpacity)
-            }
-        } else {
-            Color.white
+        let solid = reduceTransparency || contrast == .increased
+        ZStack {
+            if colorScheme == .dark && !solid { BehindWindowBlur() }
+            solid ? Theme.Colour.menuSurfaceSolid : Theme.Colour.menuSurface
         }
     }
 }
