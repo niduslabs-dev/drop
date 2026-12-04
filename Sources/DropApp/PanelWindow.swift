@@ -33,6 +33,57 @@ final class PopupPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
     override func cancelOperation(_ sender: Any?) { onCancel() }
+
+    // MARK: Exit
+
+    /// Drives the content's shrink and blur on the way out: a host attaches
+    /// `.modifier(PopupExit(state: popup.exitState))` to its root view.
+    let exitState = PopupExitState()
+    /// From the first frame of `playExit` until `clearExit`.
+    private(set) var isExiting = false
+    /// Takes clicks: false from the first frame of an exit until `clearExit`.
+    var takesClicks: Bool { !ignoresMouseEvents }
+
+    /// The popup's exit, for every way an install or update popup closes: it disappears
+    /// where it is instead of sliding back out (Jatin, 2026-12-04). The window fades while
+    /// `PopupExit` shrinks and blurs its content, all on `Theme.Motion.popupExit`; with
+    /// Reduce Motion only the fade plays. The caller stops any slide first, so it fades
+    /// from wherever the slide left it, and orders the panel out in `completion`, then
+    /// calls `clearExit` before showing it again.
+    ///
+    /// From the first frame the panel ignores the mouse, so clicks during the fade reach
+    /// whatever is under it, and it drops key events, so Esc, Space and Return can't act
+    /// on a popup that's already going.
+    func playExit(completion: @escaping @MainActor @Sendable () -> Void) {
+        isExiting = true
+        ignoresMouseEvents = true
+        if !DisplayOptions.reduceMotion {
+            withAnimation(Theme.Motion.popupExit) { exitState.isExiting = true }
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Theme.Motion.popupExitDuration
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            animator().alphaValue = 0
+        } completionHandler: {
+            MainActor.assumeIsolated { completion() }
+        }
+    }
+
+    /// Back to full size, sharp, opaque and taking clicks, with no animation, so the next
+    /// entrance starts from a clean popup.
+    func clearExit() {
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) { exitState.isExiting = false }
+        alphaValue = 1
+        ignoresMouseEvents = false
+        isExiting = false
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        if isExiting, event.type == .keyDown || event.type == .keyUp { return }
+        super.sendEvent(event)
+    }
 }
 
 /// The window an opened disk image gets (Open With, a double-click): a normal titled
@@ -93,8 +144,6 @@ final class PanelWindowController: NSObject, NSWindowDelegate {
     /// Counts shows, closes and exits, so an exit that finishes after the surface was
     /// shown again or closed knows to leave it alone.
     private var exitGeneration = 0
-    /// Drives the popup content's shrink and blur on the way out (`PopupExit`).
-    private let popupExit = PopupExitState()
     /// A closed popup is still fading out. Its model is already gone, but the panel stays
     /// on screen until the fade ends, so the next surface waits for it.
     private var isClosingPopup = false
@@ -125,7 +174,7 @@ final class PanelWindowController: NSObject, NSWindowDelegate {
         WindowPresence.present(window)
     }
     /// The popup takes clicks: false from the first frame of its exit until it shows again.
-    var popupTakesClicks: Bool { !popup.ignoresMouseEvents }
+    var popupTakesClicks: Bool { popup.takesClicks }
     /// A surface is up. A closed popup still fading out doesn't count.
     var isVisible: Bool { (popup.isVisible && !isClosingPopup) || window.isVisible }
     /// A model is shown or about to be (its entrance can wait for the first size, or for a
@@ -277,31 +326,14 @@ final class PanelWindowController: NSObject, NSWindowDelegate {
         }
     }
 
-    /// The popup's exit, for every way it closes: it disappears where it is instead of
-    /// sliding back out (Jatin, 2026-12-04). The window fades while `PopupExit` shrinks and
-    /// blurs its content, all on `Theme.Motion.popupExit`; with Reduce Motion only the fade
-    /// plays. A slide still running stops where it is and the popup fades from there.
-    ///
-    /// From the first frame the panel ignores the mouse, so clicks during the fade reach
-    /// whatever is under it, and `dismissShown` ignores Esc. Buttons pressed by key are
-    /// already ignored by the controller once the model is closed or closing.
+    /// The popup's exit, for every way it closes (`PopupPanel.playExit`, shared with the
+    /// update popup). A slide still running stops where it is and the popup fades from
+    /// there. `dismissShown` also ignores Esc while it plays.
     private func playPopupExit(completion: @escaping @MainActor @Sendable () -> Void) {
         slide?.stop()
         slide = nil
         entrancePending = false
-        popup.ignoresMouseEvents = true
-        let reduceMotion = DisplayOptions.reduceMotion
-        if !reduceMotion {
-            withAnimation(Theme.Motion.popupExit) { popupExit.isExiting = true }
-        }
-        let popup = popup
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = Theme.Motion.popupExitDuration
-            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            popup.animator().alphaValue = 0
-        } completionHandler: {
-            MainActor.assumeIsolated { completion() }
-        }
+        popup.playExit(completion: completion)
     }
 
     /// Forgets an exit in flight and undoes its effects, before a surface shows again.
@@ -320,15 +352,7 @@ final class PanelWindowController: NSObject, NSWindowDelegate {
         window.alphaValue = 1
     }
 
-    /// Back to full size, sharp and opaque, with no animation, so the next entrance starts
-    /// from a clean popup.
-    private func clearPopupExitEffects() {
-        var instant = Transaction()
-        instant.disablesAnimations = true
-        withTransaction(instant) { popupExit.isExiting = false }
-        popup.alphaValue = 1
-        popup.ignoresMouseEvents = false
-    }
+    private func clearPopupExitEffects() { popup.clearExit() }
 
     private static let exitAnimationKey = "dev.niduslabs.drop.exit"
 
@@ -358,7 +382,7 @@ final class PanelWindowController: NSObject, NSWindowDelegate {
             PanelView(model: model)
                 .environment(\.panelPresentation, .popup)
                 .modifier(PopupEntrance())
-                .modifier(PopupExit(state: popupExit))
+                .modifier(PopupExit(state: popup.exitState))
                 .id(model.id)
                 .fixedSize()
                 .onGeometryChange(for: CGSize.self, of: { $0.size }) { [weak self] size in

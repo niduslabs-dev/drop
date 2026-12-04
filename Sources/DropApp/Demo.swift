@@ -40,6 +40,8 @@
     /// `size-lands` and `window-size-lands` show the version line gaining the size.
     /// `close` closes the popup as Done does, so its exit can be recorded; `close-next`
     /// also shows a second popup halfway through that exit. Both print `DEMO_STEP` lines.
+    /// `update-close` closes Drop's update popup as Later does; `update-close-install` has a
+    /// download's popup take the corner from it instead.
     /// `roll-soak` plays the popup's number rolls over and over for a memory soak.
     @MainActor
     enum Demo {
@@ -69,6 +71,7 @@
                 "window-update-flow", "window-update-flow-timeout", "self-newer", "self-same", "window-self-newer",
                 "window-self-same", "done-update", "size-lands", "window-size-lands", "roll-soak",
                 "row-downloading-roll", "notes", "notes-idle", "notes-empty", "close", "close-next",
+                "update-close", "update-close-install",
             ] + rowStates.map { "row-\($0)" }
 
         private static let lineaBlue = Color(red: 0x2F / 255, green: 0x6F / 255, blue: 0xEB / 255)
@@ -85,6 +88,10 @@
             // Before the `update-` states, which are Drop's own update popup.
             if state.contains("update-flow") {
                 runUpdateFlow(state, app: app)
+                return
+            }
+            if state.hasPrefix("update-close") {
+                runUpdateClose(install: state == "update-close-install", app: app)
                 return
             }
             if state.hasPrefix("select-") {
@@ -425,6 +432,36 @@
                     try? await Task.sleep(for: .seconds(Theme.Motion.popupExitDuration / 2))
                     app.panel.show(makeModel("warning"))
                     step("next-shown")
+                }
+                try? await Task.sleep(for: openAfterLead)
+                step("end")
+                NSApp.terminate(nil)
+            }
+        }
+
+        /// Drop's update popup closing as Later closes it, after `openAfterLead` so a recorder
+        /// can start on the reported window. With `install`, a download's popup (Linea) shows
+        /// instead, which closes the update popup as it slides in. Quits when it's over.
+        private static func runUpdateClose(install: Bool, app: AppDelegate) {
+            let model = app.updates
+            model.isEnabled = true
+            model.requestCheck = {}
+            model.demo(.ready(sampleUpdate, afterLater: false), popup: true)
+            func step(_ name: String) {
+                let shown = app.updatePopup.isVisible ? "visible" : "hidden"
+                print("DEMO_STEP \(name) \(shown) \(CACurrentMediaTime())")
+                fflush(stdout)
+            }
+            Task {
+                app.updatePopup.refresh()
+                try? await Task.sleep(for: settle)
+                report(app.updatePopup.windowNumber)
+                try? await Task.sleep(for: openAfterLead)
+                step("closing")
+                if install {
+                    app.panel.show(makeModel("main"))
+                } else {
+                    model.perform(.later, from: .popup)
                 }
                 try? await Task.sleep(for: openAfterLead)
                 step("end")

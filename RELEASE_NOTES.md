@@ -7,7 +7,7 @@ line, with no full stop at the end.
 
 ## 1.0.9
 
-- The popup fades away in place when it closes
+- Popups fade away in place when they close
 
 ## 1.0.8
 

@@ -85,8 +85,11 @@ private struct NotesCard: View {
 }
 
 /// The update popup's window: the same non-activating `PopupPanel` as an install popup, at
-/// the same top-right spot. An install popup or window wins: while one is up the update
-/// popup waits, and comes back when it closes.
+/// the same top-right spot. An install popup or window wins: while one is up (or an install
+/// popup is still fading out) the update popup waits, and comes back when it closes. It
+/// slides in like an install popup and disappears in place like one, whatever closes it
+/// (Restart to update, Download, Later, Esc, Settings opening, an install popup taking the
+/// corner): the shared `PopupPanel.playExit`.
 @MainActor
 final class UpdatePopupController {
     private let model: UpdateModel
@@ -99,7 +102,10 @@ final class UpdatePopupController {
         self.model = model
         self.installPanel = installPanel
         popup.title = "Drop Update"
-        popup.onCancel = { [weak model] in model?.perform(.later, from: .popup) }
+        popup.onCancel = { [weak self, weak model] in
+            guard self?.isClosing == false else { return }
+            model?.perform(.later, from: .popup)
+        }
         observe()
     }
 
@@ -107,20 +113,51 @@ final class UpdatePopupController {
     /// Shown, or waiting for its first size to slide in.
     private var isPresented = false
     private var entrancePending = false
+    /// Closed and still fading out. It stays on screen until the fade ends, and a refresh
+    /// meanwhile waits for that end, so it never comes back over its own fade.
+    private(set) var isClosing = false
+    /// On screen and not on its way out.
+    var isVisible: Bool { popup.isVisible && !isClosing }
+    /// Takes clicks: false from the first frame of its exit until it shows again.
+    var takesClicks: Bool { popup.takesClicks }
 
     /// Shows or hides the popup to match the model and the install panel.
     func refresh() {
+        guard !isClosing else { return }
         let shows = model.wantsPopup && model.update != nil && !installPanel.isShowingModel
         if shows, !isPresented {
             present()
         } else if !shows, isPresented {
-            isPresented = false
-            entrancePending = false
-            slide?.stop()
-            slide = nil
-            popup.orderOut(nil)
-            hosting?.rootView = AnyView(EmptyView())
+            close()
         }
+    }
+
+    /// Plays the exit when the popup is on screen, or hides it at once while it still
+    /// waits for its first size, then drops the views and refreshes, in case it's wanted
+    /// again by then.
+    private func close() {
+        isPresented = false
+        entrancePending = false
+        slide?.stop()
+        slide = nil
+        guard popup.isVisible else {
+            finishClose()
+            return
+        }
+        isClosing = true
+        popup.playExit { [weak self] in
+            guard let self else { return }
+            self.isClosing = false
+            self.finishClose()
+            self.refresh()
+        }
+    }
+
+    private func finishClose() {
+        popup.orderOut(nil)
+        popup.clearExit()
+        // Drop the views, so their tasks and timers stop while nothing is shown.
+        hosting?.rootView = AnyView(EmptyView())
     }
 
     private func observe() {
@@ -143,9 +180,11 @@ final class UpdatePopupController {
         let root = AnyView(
             UpdatePopupView(model: model)
                 .environment(\.panelPresentation, .popup)
+                .modifier(PopupExit(state: popup.exitState))
                 .fixedSize()
                 .onGeometryChange(for: CGSize.self, of: { $0.size }) { [weak self] size in self?.resize(to: size) }
-                .displayOptions())
+                .displayOptions()
+                .reducesMotionForChecks())
         if let hosting {
             hosting.rootView = root
         } else {
@@ -173,7 +212,8 @@ final class UpdatePopupController {
     /// The install popup's entrance: the spring slide from the right edge, or a fade with
     /// Reduce Motion.
     private func beginEntrance(at frame: NSRect) {
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        popup.clearExit()
+        if DisplayOptions.reduceMotion {
             popup.setFrame(frame, display: true)
             popup.alphaValue = 0
             WindowPresence.presentWithoutFocus(popup)

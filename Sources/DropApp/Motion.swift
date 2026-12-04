@@ -624,9 +624,9 @@ struct PopupEntrance: ViewModifier {
     }
 }
 
-/// Whether the popup is on its way out. `PanelWindowController` owns one and flips it inside
-/// `withAnimation(Theme.Motion.popupExit)` as it fades the window, so `PopupExit` scales and
-/// blurs the content in step with that fade.
+/// Whether the popup is on its way out. Each `PopupPanel` owns one and flips it inside
+/// `withAnimation(Theme.Motion.popupExit)` as it fades the window (`PopupPanel.playExit`),
+/// so `PopupExit` scales and blurs the content in step with that fade.
 @MainActor
 @Observable
 final class PopupExitState {
@@ -634,7 +634,8 @@ final class PopupExitState {
 }
 
 /// The popup's content as it closes: it shrinks a little about its centre and blurs, in
-/// place, while the window fades (`PanelWindowController`). The content, not the window
+/// place, while the window fades (`PopupPanel.playExit`), for the install and update
+/// popups alike. The content, not the window
 /// frame, so nothing lays out again on the way out and the window stays where it is.
 /// Reduce Motion: neither, so the window's fade is all that plays.
 struct PopupExit: ViewModifier {

@@ -5,8 +5,10 @@ import Testing
 
 /// The popup disappearing in place: while a closed popup fades it takes no clicks, the next
 /// popup waits for the fade instead of sharing the corner, closing again during the fade
-/// drops the waiting one, and the exit before an app opens leaves the frame where it is. Runs a real panel as a background test, so it orders in behind
-/// every window and never takes focus.
+/// drops the waiting one, and the exit before an app opens leaves the frame where it is.
+/// The update popup closes the same way, and still waits for an install popup's fade. Runs
+/// real panels as a background test, so they order in behind every window and never take
+/// focus.
 @MainActor
 @Suite(.serialized)
 struct PopupExitTests {
@@ -93,5 +95,87 @@ struct PopupExitTests {
         #expect(panel.popupTakesClicks)
         panel.close()
         await waitUntil("the exit to end") { !panel.isShowingModel }
+    }
+
+    // MARK: Update popup
+
+    private let update = AvailableUpdate(version: "1.1", size: 4_000_000, notes: ["One"], releaseNotesURL: nil)
+
+    /// The update popup as `AppDelegate` wires it: it refreshes when the install panel shows
+    /// or closes. Wants the popup for a ready update.
+    private func updatePopup(_ panel: PanelWindowController) -> (UpdatePopupController, UpdateModel) {
+        let updates = UpdateModel(currentVersion: "1.0", isEnabled: true)
+        updates.requestCheck = {}
+        let popup = UpdatePopupController(model: updates, installPanel: panel)
+        panel.onVisibilityChange = { popup.refresh() }
+        updates.demo(.ready(update, afterLater: false), popup: true)
+        popup.refresh()
+        return (popup, updates)
+    }
+
+    @Test func laterFadesTheUpdatePopupInPlace() async {
+        let panel = PanelWindowController()
+        let (popup, updates) = updatePopup(panel)
+        await waitUntil("the update popup") { popup.isVisible }
+        #expect(popup.takesClicks)
+
+        let closedAt = ContinuousClock.now
+        updates.perform(.later, from: .popup)
+        popup.refresh()
+        #expect(popup.isClosing, "it fades where it is instead of vanishing")
+        #expect(!popup.isVisible)
+        #expect(!popup.takesClicks, "clicks pass through the fading popup")
+
+        await waitUntil("the fade to end") { !popup.isClosing }
+        #expect(ContinuousClock.now - closedAt >= exit * 0.8)
+        #expect(popup.takesClicks)
+        #expect(!popup.isVisible)
+    }
+
+    @Test func anInstallPopupClosesTheUpdatePopupWithTheSameExit() async {
+        let panel = PanelWindowController()
+        let (popup, _) = updatePopup(panel)
+        await waitUntil("the update popup") { popup.isVisible }
+
+        panel.show(model("download"))
+        #expect(popup.isClosing)
+        #expect(!popup.takesClicks)
+        await waitUntil("the update popup's fade to end") { !popup.isClosing }
+        #expect(!popup.isVisible, "it stays away while the install popup is up")
+        panel.close()
+        await waitUntil("the install popup's exit to end") { !panel.isShowingModel }
+    }
+
+    @Test func theUpdatePopupWaitsForAnInstallPopupsFade() async {
+        let panel = PanelWindowController()
+        panel.show(model("download"))
+        await waitUntil("the install popup") { panel.isVisible }
+        let (popup, _) = updatePopup(panel)
+        #expect(!popup.isVisible, "an install popup wins the corner")
+
+        panel.close()
+        #expect(panel.isShowingModel)
+        popup.refresh()
+        #expect(!popup.isVisible, "it waits for the install popup's fade")
+        await waitUntil("the install popup's fade to end") { !panel.isShowingModel }
+        await waitUntil("the update popup") { popup.isVisible }
+    }
+
+    @Test func wantedAgainDuringItsFadeItWaitsForTheEnd() async {
+        let panel = PanelWindowController()
+        let (popup, updates) = updatePopup(panel)
+        await waitUntil("the update popup") { popup.isVisible }
+        updates.perform(.later, from: .popup)
+        popup.refresh()
+        #expect(popup.isClosing)
+
+        updates.demo(.ready(update, afterLater: false), popup: true)
+        popup.refresh()
+        #expect(popup.isClosing, "a refresh during the fade doesn't cut it short")
+        #expect(!popup.isVisible)
+        await waitUntil("the fade to end") { !popup.isClosing }
+        // The fade's end presents it again; its slide-in then waits for SwiftUI's first
+        // size, which a test process never delivers for a reused panel (see above).
+        #expect(popup.takesClicks)
     }
 }
