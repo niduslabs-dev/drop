@@ -66,7 +66,7 @@ Shown on first launch, before Drop touches the watched folder, the default handl
 - **Every on-disk read is bounds-checked** through `ByteReader`; a corrupt image throws `ReaderError.corrupt`, never crashes or hangs.
 - **Images are untrusted input.** Tests never mount, except through `HiddenMount` in `MounterTests` and the installer's mount-fallback tests: only the fixtures from `scripts/fixtures-mount.sh` (and samples in opt-in runs), read-only, under a test-only root, each checked to leave nothing attached. Scripts that mount use `hdiutil attach -nobrowse -noautoopen -mountrandom` and detach by device node: `-readonly` for anything downloaded; read-write only for a fixture image the script just created itself (to add compressed, fragmented or case-only files hdiutil won't copy).
 - **One package dependency: Sparkle**, pinned `exact:` in `Package.swift` (2.10.1, 2026-11-17). Upgrading is a deliberate change: read its changelog, check `UpdateDriver` against `SPUUserDriver`, and rerun `.claude/checks/update-e2e.sh`. Everything else is system libraries (libz, libbz2, Compression).
-- **The app icon comes from the assets repo** (`../assets/apps/drop/`, generated there). Refresh the committed copy with `scripts/sync-icon.sh`; never edit `Resources/AppIcon.icns` by hand.
+- **The app icon comes from the assets repo** (`../assets/apps/drop/`, generated there). Refresh the committed copy with `scripts/sync-icon.sh` (it runs the assets repo's `npm run icons:sync -- drop`); never edit `Resources/AppIcon.icns` or `docs/icon.png` by hand.
 
 ## Releasing
 
