@@ -69,7 +69,8 @@ struct FlowButtonRow: View {
             ZStack(alignment: .leading) {
                 switch buttons.link {
                 case .openImage(let isEnabled):
-                    Button("Open disk image") { model.send(.openImage) }.buttonStyle(.nidusLink())
+                    Button(model.openTitle) { model.send(.openImage) }
+                        .buttonStyle(.nidusLink())
                         .disabled(!isEnabled)
                         .transition(.opacity)
                 case .undoTrash(let isVisible):
@@ -249,7 +250,7 @@ struct SignerCard: View {
     private var waitingText: String {
         switch model.state {
         case .waitingToPrepare: "Drop checks the signature when you click Install."
-        case .reading: "Reading the disk image\u{2026}"
+        case .reading: model.readingText
         default: "Checking the signature\u{2026}"
         }
     }
@@ -384,7 +385,8 @@ struct SelfImageBoard: View {
                 }
                 Callout(kind: .info, symbol: "info.circle", message: offer.message)
                 ButtonRow {
-                    Button("Open disk image") { model.send(.openImage) }.buttonStyle(.nidusLink())
+                    Button(model.openTitle) { model.send(.openImage) }
+                        .buttonStyle(.nidusLink())
                 } trailing: {
                     if let secondary = offer.secondary {
                         Button(secondary.title) { model.send(secondary.action) }.buttonStyle(.nidusSecondary)
@@ -413,7 +415,7 @@ struct WarningBoard: View {
                 Button("Install Anyway") { model.send(.installAnyway) }
                     .buttonStyle(.nidusLink(Theme.Colour.warnLink))
             } trailing: {
-                Button("Show in Finder") { model.send(.showImageInFinder) }.buttonStyle(.nidusSecondary)
+                Button("Show in Finder") { model.send(.showDownloadInFinder) }.buttonStyle(.nidusSecondary)
                 Button("Don't Install") { model.send(.notNow) }.buttonStyle(.nidusPrimary)
                     .keyboardShortcut(.defaultAction)
             }
@@ -448,7 +450,7 @@ struct RefusedBoard: View {
             }
             Callout(kind: .error, symbol: "xmark.circle", title: copy.title, message: copy.message)
             ButtonRow {
-                Button("Show in Finder") { model.send(.showImageInFinder) }.buttonStyle(.nidusSecondary)
+                Button("Show in Finder") { model.send(.showDownloadInFinder) }.buttonStyle(.nidusSecondary)
                 Button("Close") { model.send(.close) }.buttonStyle(.nidusPrimary)
                     .keyboardShortcut(.defaultAction)
             }
@@ -485,8 +487,9 @@ struct FallbackBoard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             ButtonRow {
-                if copy.primary != .openImage {
-                    Button("Open disk image") { model.send(.openImage) }.buttonStyle(.nidusLink())
+                if copy.primary != .openImage, copy.primaryTitle != model.openTitle {
+                    Button(model.openTitle) { model.send(.openImage) }
+                        .buttonStyle(.nidusLink())
                 }
             } trailing: {
                 Button("Not now") { model.send(.notNow) }.buttonStyle(.nidusSecondary)
@@ -504,47 +507,89 @@ struct FallbackBoard: View {
     }
 
     var copy: Copy {
-        let openImage = (title: "Open disk image", action: PanelAction.openImage)
+        /// A card whose way out is opening or revealing what arrived.
+        func opening(_ subtitle: String, _ detail: String) -> Copy {
+            Copy(subtitle: subtitle, detail: detail, primaryTitle: model.openTitle, primary: .openImage)
+        }
+        // "disk image", "zip" or "folder"; a bare app's states never name it.
+        let noun = model.noun
         switch model.state {
         case .cannotInstall(.packageOnly):
             return Copy(
-                subtitle: "This disk image has an installer package.",
+                subtitle: "This \(noun) has an installer package.",
                 detail: "Apple's Installer runs it instead. It may ask for your password.",
                 primaryTitle: "Open Installer", primary: .openInstaller)
         case .cannotInstall(.nameCollision), .failed(.extractor(.nameCollision)):
             return Copy(
                 subtitle: "This app needs a case-sensitive disk.",
                 detail: "Two of its files have names that differ only by case. A normal Mac disk can't hold both.",
-                primaryTitle: "Show in Finder", primary: .showImageInFinder)
+                primaryTitle: "Show in Finder", primary: .showDownloadInFinder)
         case .cannotInstall(.multipleApps(let names)):
-            return Copy(
-                subtitle: "This disk image has more than one app.",
-                detail: "It has \(names.joined(separator: ", ")). Open it to pick one.",
-                primaryTitle: openImage.title, primary: openImage.action)
+            if case .diskImage = model.download {
+                return opening(
+                    "This disk image has more than one app.",
+                    "It has \(names.joined(separator: ", ")). Open it to pick one.")
+            }
+            let sorted = names.map { ($0 as NSString).deletingPathExtension }.sorted()
+            let apps = sorted.formatted(.list(type: .and).locale(Self.copyLocale))
+            return opening("This \(noun) has more than one app.", "It has \(apps). Unzip it in Finder to pick one.")
+        case .cannotInstall(.appAndPackage):
+            return opening(
+                "This \(noun) has an app and an installer package.",
+                "Drop can't tell which one you want. \(noun == "zip" ? "Unzip" : "Open") it in Finder to choose.")
+        case .cannotInstall(.locked):
+            return opening(
+                "This zip is locked with a password.",
+                "Drop can't open locked zips. Unzip it in Finder to type the password.")
         case .cannotInstall(.noApp):
-            return Copy(
-                subtitle: "There's no app in this disk image.",
-                detail: "Open it to see what's inside.", primaryTitle: openImage.title, primary: openImage.action)
+            return opening("There's no app in this \(noun).", "Open it to see what's inside.")
         case .cannotInstall(.licenceNotShown):
-            return Copy(
-                subtitle: "Drop can't show its licence agreement.",
-                detail: "Open it in Finder, which shows the licence first.",
-                primaryTitle: openImage.title, primary: openImage.action)
+            return opening(
+                "Drop can't show its licence agreement.", "Open it in Finder, which shows the licence first.")
         case .cannotInstall(.wontAttach), .cannotInstall(.unreadable):
-            return Copy(
-                subtitle: "Drop can't read this disk image.",
-                detail: "It may still be downloading or be damaged. Finder may be able to open it.",
-                primaryTitle: openImage.title, primary: openImage.action)
+            return opening(
+                "Drop can't read this \(noun).",
+                "It may still be downloading or be damaged. Finder may be able to open it.")
         case .failed(.extractor(.destinationNotWritable)):
-            return Copy(
-                subtitle: "Drop can't write to \(model.destinationName).",
-                detail: "Pick another place to install to, or open the disk image and drag the app yourself.",
-                primaryTitle: openImage.title, primary: openImage.action)
+            let other =
+                switch model.download {
+                case .diskImage: "open the disk image and drag the app yourself"
+                case .zip: "unzip it in Finder and drag the app yourself"
+                case .app: "drag the app there yourself"
+                }
+            return opening(
+                "Drop can't write to \(model.destinationName).", "Pick another place to install to, or \(other).")
         default:
-            return Copy(
-                subtitle: "Something went wrong while installing.",
-                detail: "Nothing was changed. Open the disk image to install the app yourself.",
-                primaryTitle: openImage.title, primary: openImage.action)
+            let next =
+                switch model.download {
+                case .diskImage: "Open the disk image to install the app yourself."
+                case .zip: "Unzip it in Finder to install the app yourself."
+                case .app: "Drag the app to Applications yourself."
+                }
+            return opening("Something went wrong while installing.", "Nothing was changed. \(next)")
+        }
+    }
+
+    /// The copy is English, so lists are joined the English way.
+    private static let copyLocale = Locale(identifier: "en_US")
+}
+
+extension PanelModel {
+    /// What arrived, as the copy names it.
+    var noun: String {
+        switch download {
+        case .diskImage: "disk image"
+        case .zip: "zip"
+        case .app(let found): found.item.url == found.app ? "app" : "folder"
+        }
+    }
+
+    /// The signer card's line while the download is first read.
+    var readingText: String {
+        switch download {
+        case .diskImage: "Reading the disk image\u{2026}"
+        case .zip: "Reading the zip\u{2026}"
+        case .app: "Reading\u{2026}"
         }
     }
 }

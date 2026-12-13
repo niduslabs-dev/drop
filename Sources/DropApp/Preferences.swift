@@ -97,12 +97,13 @@ struct HandledFile: Codable, Hashable, Sendable {
         guard lstat(url.path, &info) == 0 else { return nil }
         path = url.path
         inode = UInt64(info.st_ino)
-        size = UInt64(max(info.st_size, 0))
+        // A folder's size changes with what's in it; it is still the same download.
+        size = info.st_mode & S_IFMT == S_IFDIR ? 0 : UInt64(max(info.st_size, 0))
     }
 }
 
 /// A small JSON file in Application Support: the handled list, which stops a dismissed or
-/// installed DMG from prompting again. Capped, so it never grows without bound.
+/// installed download from prompting again. Capped, so it never grows without bound.
 @MainActor
 final class Store {
     static let handledCap = 500

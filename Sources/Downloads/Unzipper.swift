@@ -29,11 +29,18 @@ public struct UnzipOptions: Sendable {
     public var isCancelled: @Sendable () -> Bool
     /// Free bytes on the volume holding a path; nil when unknown.
     public var availableSpace: @Sendable (URL) -> UInt64?
+    /// Called with the bytes on disk so far while `ditto` runs.
+    public var progress: (@Sendable (_ bytesDone: UInt64) -> Void)?
+
+    /// What confines `ditto`. Without it nothing is unpacked; tests point it elsewhere.
+    package var sandboxTool = Unzipper.sandboxExec
 
     public init(
         quarantine: String?, isCancelled: @escaping @Sendable () -> Bool = { false },
-        availableSpace: @escaping @Sendable (URL) -> UInt64? = Unzipper.freeSpace
+        availableSpace: @escaping @Sendable (URL) -> UInt64? = Unzipper.freeSpace,
+        progress: (@Sendable (_ bytesDone: UInt64) -> Void)? = nil
     ) {
+        self.progress = progress
         self.quarantine = quarantine
         self.isCancelled = isCancelled
         self.availableSpace = availableSpace
@@ -44,7 +51,10 @@ public struct UnzipOptions: Sendable {
 ///
 /// - a private copy is checked and unpacked, so the download can't change in between;
 /// - names, symlinks and the file's layout are checked before anything is unpacked;
-/// - `ditto` runs under a sandbox that only lets it write inside the area;
+/// - the one link allowed to point outside is an `Applications` shortcut beside the app,
+///   which is deleted once unpacked;
+/// - `ditto` runs under a sandbox that only lets it write inside the area. There is no
+///   unsandboxed way through: if `sandbox-exec` is missing or fails, the unpack fails;
 /// - what landed on disk is compared with the table of contents.
 public enum Unzipper {
     /// Free space kept beyond what the zip says it unpacks to.
@@ -52,9 +62,12 @@ public enum Unzipper {
     static let timeout: TimeInterval = 15 * 60
     private static let pollInterval: DispatchTimeInterval = .milliseconds(100)
     private static let unpackFolder = "unzipped"
+    /// The target of the disk-image-style shortcut, the only outside link accepted.
+    private static let shortcutTarget = "/Applications"
+    private static let progressInterval: TimeInterval = 0.5
     private static let copyName = "download.zip"
     private static let ditto = "/usr/bin/ditto"
-    private static let sandboxExec = "/usr/bin/sandbox-exec"
+    package static let sandboxExec = "/usr/bin/sandbox-exec"
     private static let sandboxProfile = """
         (version 1)
         (allow default)
@@ -88,7 +101,7 @@ public enum Unzipper {
             case .cannotInstall(.locked): throw UnzipError.locked
             case .cannotInstall, .nothing: throw UnzipError.nothingToInstall
             }
-            let listed = try validate(archive, rules: NameRules.ofVolume(at: area.url.path))
+            let listing = try validate(archive, rules: NameRules.ofVolume(at: area.url.path))
             try checkSpace(for: size, at: area.url, options: options)
 
             let folder = area.url.appending(path: unpackFolder, directoryHint: .isDirectory)
@@ -96,7 +109,8 @@ public enum Unzipper {
                 throw ExtractorError.io(errno: errno, operation: "mkdir", path: folder.path)
             }
             try runDitto(copy, into: folder, options: options)
-            try verify(folder, against: listed, limit: size)
+            try removeShortcuts(listing.shortcuts, in: folder)
+            try verify(folder, against: listing.keys, limit: size)
             unlink(copy.path)
 
             let items = try paths.map { try move($0, from: folder, to: area.url) }
@@ -114,9 +128,15 @@ public enum Unzipper {
 
     // MARK: - Before unpacking
 
-    /// Checks every name, symlink and the file's layout. Returns the keys (as `rules` sees
-    /// names) of everything the zip may create.
-    static func validate(_ archive: ZipArchive, rules: NameRules) throws -> Set<[UInt8]> {
+    struct Listing {
+        /// Everything the zip may create, by key (as the volume sees names).
+        var keys: Set<[UInt8]>
+        /// Paths of the `Applications` shortcuts to delete.
+        var shortcuts: [String]
+    }
+
+    /// Checks every name, symlink and the file's layout.
+    static func validate(_ archive: ZipArchive, rules: NameRules) throws -> Listing {
         // Every path and its parents, by key.
         var listed: [[UInt8]: (path: String, kind: Entry.Kind, isEntry: Bool)] = [:]
         for entry in archive.entries {
@@ -147,14 +167,27 @@ public enum Unzipper {
             }
         }
         try archive.checkLayout()
+        var shortcuts: [String] = []
         for entry in archive.entries where entry.kind == .symlink {
             let bytes = try archive.contents(of: entry, limit: ZipArchive.maxSymlinkTarget)
             let target = String(decoding: bytes, as: UTF8.self)
+            if target == shortcutTarget, !isInsideBundle(entry) {
+                shortcuts.append(entry.path)
+                continue
+            }
             guard !bytes.contains(0), stays(target, from: entry.components.dropLast().count) else {
                 throw ReaderError.corrupt("\(entry.path) links outside the zip")
             }
         }
-        return Set(listed.keys)
+        return Listing(keys: Set(listed.keys), shortcuts: shortcuts)
+    }
+
+    /// Whether the item is, or sits in, an app or package.
+    private static func isInsideBundle(_ entry: ZipEntry) -> Bool {
+        entry.components.contains { name in
+            let lower = name.lowercased()
+            return ([ZipContents.appSuffix] + ZipContents.packageSuffixes).contains { lower.hasSuffix($0) }
+        }
     }
 
     /// Whether a symlink `depth` folders down, pointing at `target`, stays inside the root.
@@ -185,12 +218,13 @@ public enum Unzipper {
         guard let resolved = realPath(folder.path) else {
             throw ExtractorError.io(errno: errno, operation: "realpath", path: folder.path)
         }
-        let process = confined(ditto, ["-x", "-k", zip.path, resolved], to: resolved)
+        let process = confined(ditto, ["-x", "-k", zip.path, resolved], to: resolved, with: options.sandboxTool)
         let exited = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in exited.signal() }
         try process.run()
 
         let deadline = Date(timeIntervalSinceNow: timeout)
+        var reported = Date.distantPast
         var failure: (any Error)?
         while exited.wait(timeout: .now() + pollInterval) == .timedOut {
             if options.isCancelled() {
@@ -199,6 +233,12 @@ public enum Unzipper {
                 failure = UnzipError.notEnoughSpace(needed: spaceReserve, available: available)
             } else if Date() > deadline {
                 failure = UnzipError.unpackFailed(status: SIGKILL)
+            }
+            if failure == nil, let progress = options.progress,
+                Date().timeIntervalSince(reported) >= progressInterval
+            {
+                progress(bytes(under: folder))
+                reported = Date()
             }
             if failure != nil {
                 kill(process.processIdentifier, SIGKILL)
@@ -214,9 +254,11 @@ public enum Unzipper {
     }
 
     /// A tool that can write only under `root` (a resolved path) and has no network.
-    static func confined(_ tool: String, _ arguments: [String], to root: String) -> Process {
+    static func confined(
+        _ tool: String, _ arguments: [String], to root: String, with sandbox: String = sandboxExec
+    ) -> Process {
         let process = Process()
-        process.executableURL = URL(filePath: sandboxExec)
+        process.executableURL = URL(filePath: sandbox)
         process.arguments = ["-D", "ROOT=\(root)", "-p", sandboxProfile, tool] + arguments
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
@@ -224,7 +266,28 @@ public enum Unzipper {
         return process
     }
 
+    private static func bytes(under folder: URL) -> UInt64 {
+        let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.fileSizeKey])
+        var total: UInt64 = 0
+        while let file = files?.nextObject() as? URL {
+            total += UInt64((try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+        }
+        return total
+    }
+
     // MARK: - After unpacking
+
+    /// Deletes each `Applications` shortcut, never following it.
+    private static func removeShortcuts(_ paths: [String], in folder: URL) throws {
+        for path in paths {
+            let link = folder.appending(path: path, directoryHint: .notDirectory).path
+            var info = stat()
+            guard lstat(link, &info) == 0, info.st_mode & S_IFMT == S_IFLNK else {
+                throw UnzipError.unexpectedItem(path: path)
+            }
+            guard unlink(link) == 0 else { throw ExtractorError.io(errno: errno, operation: "unlink", path: path) }
+        }
+    }
 
     /// Everything under `folder` must be listed, symlinks must resolve inside it and the
     /// files must be no bigger in total than listed. Drops setuid, setgid and sticky bits.

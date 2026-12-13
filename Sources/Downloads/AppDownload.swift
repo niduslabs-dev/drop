@@ -32,6 +32,11 @@ public struct AppDownload: Sendable, Equatable {
     /// An installer package sits beside the app, so Drop can't tell which one installs.
     public let hasPackage: Bool
 
+    public init(item: DownloadedItem, hasPackage: Bool = false) {
+        self.item = item
+        self.hasPackage = hasPackage
+    }
+
     /// The `.app` itself.
     public var app: URL {
         switch item {

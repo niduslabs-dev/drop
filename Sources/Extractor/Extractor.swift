@@ -86,6 +86,8 @@ public struct StageProgress: Sendable, Equatable {
 /// half-written tree. `Extractor.sweepLeftovers` cleans up after a crash.
 public struct StagingArea: Sendable, Hashable {
     public let url: URL
+
+    package init(url: URL) { self.url = url }
 }
 
 /// An app written into a staging area, ready for `install` or `discard`.

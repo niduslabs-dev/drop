@@ -177,21 +177,23 @@ struct InstallWindowView: View {
                 secondary("Not now", .notNow)
             case .warning:
                 primary("Don't Install", .notNow)
-                secondary("Show in Finder", .showImageInFinder)
+                secondary("Show in Finder", .showDownloadInFinder)
                 link("Install Anyway", .installAnyway, colour: Theme.Colour.warnLink)
             case .refused:
                 primary("Close", .close)
-                secondary("Show in Finder", .showImageInFinder)
+                secondary("Show in Finder", .showDownloadInFinder)
             case .fallback:
                 let copy = FallbackBoard(model: model).copy
                 primary(copy.primaryTitle, copy.primary)
                 secondary("Not now", .notNow)
-                if copy.primary != .openImage { link("Open disk image", .openImage) }
+                if copy.primary != .openImage, copy.primaryTitle != model.openTitle {
+                    link(model.openTitle, .openImage)
+                }
             case .selfImage:
                 if let offer = model.selfImage {
                     primary(offer.primary.title, offer.primary.action)
                     if let other = offer.secondary { secondary(other.title, other.action) }
-                    link("Open disk image", .openImage)
+                    link(model.openTitle, .openImage)
                 }
             case .hidden:
                 EmptyView()
@@ -225,9 +227,9 @@ struct InstallWindowView: View {
         ZStack {
             switch buttons.link {
             case .openImage(let isEnabled):
-                link("Open disk image", .openImage).disabled(!isEnabled).transition(.opacity)
+                link(model.openTitle, .openImage).disabled(!isEnabled).transition(.opacity)
             case .undoTrash(let isVisible):
-                link("Undo moving the disk image", .undoTrash)
+                link("Undo moving the \(model.noun)", .undoTrash)
                     .opacity(isVisible ? 1 : 0)
                     .disabled(!isVisible)
                     .accessibilityHidden(!isVisible)
@@ -331,8 +333,8 @@ private struct InstallDetailsCard: View {
                 }
             }
             row("From", key: 0) {
-                Text(model.dmg.lastPathComponent).lineLimit(1).truncationMode(.middle)
-                    .spoken("From", model.dmg.lastPathComponent)
+                Text(model.download.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                    .spoken("From", model.download.url.lastPathComponent)
             }
         }
         .onChange(of: model.notarizationRow) { _, row in SignerCard.announce(row) }

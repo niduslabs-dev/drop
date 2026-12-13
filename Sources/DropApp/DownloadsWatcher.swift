@@ -1,15 +1,17 @@
 import CoreServices
+import Downloads
 import Foundation
 
-/// Watches one folder with FSEvents and reports each finished `.dmg` that lands directly
-/// in it. No polling: Drop does nothing until the folder changes.
+/// Watches one folder with FSEvents and reports what lands directly in it: a finished
+/// `.dmg` or `.zip`, and Safari's unzipped download (`AppDownload`). No polling: Drop does
+/// nothing until the folder changes.
 ///
-/// "Finished" means a regular file (Safari's `.download` bundle is a folder) whose name ends
-/// in `.dmg`, not empty, with no browser partial beside it (Firefox creates an empty `X.dmg`
-/// next to `X.dmg.part` when a download starts). How long Drop waits depends on how the file
-/// got its name:
+/// "Finished" for a file means a regular file (Safari's `.download` bundle is a folder) with
+/// one of those names, not empty, with no browser partial beside it (Firefox creates an empty
+/// `X.dmg` next to `X.dmg.part` when a download starts). How long Drop waits depends on how
+/// the file got its name:
 ///
-/// - **Renamed into a `.dmg` name** (Chrome, Firefox and Edge rename `.crdownload`, `.part`
+/// - **Renamed into the name** (Chrome, Firefox and Edge rename `.crdownload`, `.part`
 ///   or `.opdownload` at the end; Safari moves the file out of its `.download` bundle): the
 ///   writer has finished, so one quick check and it's reported at once. If the partial is
 ///   still there (Safari deletes its bundle just after the move), the partial disappearing
@@ -18,24 +20,42 @@ import Foundation
 ///   `Theme.Timing.stableSize`. Events that only change attributes (the quarantine and
 ///   where-from a browser writes after its rename) never restart that wait.
 ///
-/// Repeated events for one file collapse into one report; the caller dedupes files it has
+/// An app or folder renamed in is reported at once. One being written in place is reported
+/// once the app has held the same files and sizes for `Theme.Timing.stableSize`.
+///
+/// Repeated events for one item collapse into one report; the caller dedupes files it has
 /// already handled.
 @MainActor
 final class DownloadsWatcher {
     /// Suffixes browsers give a download while it's in progress.
     static let partialSuffixes = [".crdownload", ".part", ".download", ".opdownload"]
 
+    enum Change {
+        /// A finished `.dmg` or `.zip`.
+        case file(URL)
+        case app(AppDownload)
+        /// Something reported before is no longer there.
+        case gone(URL)
+    }
+
     let folder: URL
-    private let onFinished: @MainActor (URL) -> Void
+    /// False for a folder Drop installs into.
+    private let watchesApps: Bool
+    private let onChange: @MainActor (Change) -> Void
+    /// Apps and folders that arrived before the watcher started never count.
+    private var startedAt = Date.distantFuture
+    /// Waits for an app being written in place, by path.
+    private var appChecks: [String: Task<Void, Never>] = [:]
     private var stream: FSEventStreamRef?
     /// Stable-size waits, by path, with the size they started from.
     private var checks: [String: (size: UInt64?, task: Task<Void, Never>)] = [:]
     /// The file each path was last reported as, so one download isn't reported twice.
     private var reported: [String: HandledFile] = [:]
 
-    init(folder: URL, onFinished: @escaping @MainActor (URL) -> Void) {
+    init(folder: URL, watchesApps: Bool = true, onChange: @escaping @MainActor (Change) -> Void) {
         self.folder = folder.standardizedFileURL
-        self.onFinished = onFinished
+        self.watchesApps = watchesApps
+        self.onChange = onChange
     }
 
     var isRunning: Bool { stream != nil }
@@ -68,6 +88,7 @@ final class DownloadsWatcher {
             return
         }
         FSEventStreamSetDispatchQueue(created, DispatchQueue.main)
+        startedAt = Date()
         FSEventStreamStart(created)
         stream = created
         Log.watcher.info("Watching \(self.folder.path, privacy: .public)")
@@ -81,6 +102,8 @@ final class DownloadsWatcher {
         self.stream = nil
         for check in checks.values { check.task.cancel() }
         checks.removeAll()
+        for check in appChecks.values { check.cancel() }
+        appChecks.removeAll()
     }
 
     struct Event {
@@ -102,16 +125,29 @@ final class DownloadsWatcher {
     private func received(_ events: [Event]) {
         for event in events {
             let url = URL(filePath: event.path).standardizedFileURL
-            guard url.deletingLastPathComponent().path == folder.path else { continue }
+            guard url.deletingLastPathComponent().path == folder.path else {
+                deeper(url)
+                continue
+            }
             let name = url.lastPathComponent
+            if reported[url.path] != nil, !FileManager.default.fileExists(atPath: url.path) {
+                reported[url.path] = nil
+                onChange(.gone(url))
+                continue
+            }
             if let base = Self.finishedName(forPartial: name) {
                 // A partial went away (renamed into place, or Safari's bundle deleted):
-                // its `.dmg` may be done now.
-                let dmg = folder.appending(path: base)
-                if !FileManager.default.fileExists(atPath: url.path), FileManager.default.fileExists(atPath: dmg.path) {
+                // the file may be done now.
+                let file = folder.appending(path: base)
+                if !FileManager.default.fileExists(atPath: url.path), FileManager.default.fileExists(atPath: file.path)
+                {
                     Log.watcher.info("event seen \(base, privacy: .public) (partial gone)")
-                    checkNow(dmg)
+                    checkNow(file)
                 }
+                continue
+            }
+            if Self.isFolder(url) {
+                folderChanged(url, renamed: event.has(kFSEventStreamEventFlagItemRenamed))
                 continue
             }
             guard Self.isCandidateName(name) else { continue }
@@ -127,7 +163,76 @@ final class DownloadsWatcher {
         }
     }
 
-    /// The `.dmg` name a browser partial will become ("X.dmg.crdownload" → "X.dmg").
+    // MARK: Apps and folders
+
+    /// A change inside a folder of the watched one: what is being written there may now be
+    /// Safari's download.
+    private func deeper(_ url: URL) {
+        let base = folder.pathComponents
+        let parts = url.pathComponents
+        guard parts.count > base.count, Array(parts.prefix(base.count)) == base else { return }
+        folderChanged(folder.appending(path: parts[base.count]), renamed: false)
+    }
+
+    private func folderChanged(_ url: URL, renamed: Bool) {
+        guard watchesApps, stream != nil, appChecks[url.path] == nil,
+            let found = AppDownload.inspect(url, addedSince: startedAt), !isReported(url)
+        else { return }
+        // Moved in whole, as Safari does.
+        if renamed { return report(found) }
+        appChecks[url.path] = Task { [weak self] in
+            var last: TreeSize?
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Theme.Timing.stableSize)
+                guard !Task.isCancelled, let self else { return }
+                guard let found = AppDownload.inspect(url, addedSince: self.startedAt) else { break }
+                let app = found.app
+                let size = await Task.detached(priority: .utility) { TreeSize(of: app) }.value
+                guard !Task.isCancelled else { return }
+                if size == last {
+                    self.report(found)
+                    break
+                }
+                last = size
+            }
+            self?.appChecks[url.path] = nil
+        }
+    }
+
+    private func isReported(_ url: URL) -> Bool {
+        HandledFile(url: url).map { reported[url.path] == $0 } ?? false
+    }
+
+    private func report(_ found: AppDownload) {
+        let url = found.item.url.standardizedFileURL
+        guard let file = HandledFile(url: url), reported[url.path] != file else { return }
+        reported[url.path] = file
+        Log.watcher.info("accepted \(url.lastPathComponent, privacy: .public)")
+        onChange(.app(found))
+    }
+
+    /// What an app's tree holds, to tell when it has stopped being written.
+    private struct TreeSize: Equatable, Sendable {
+        var items = 0
+        var bytes = 0
+
+        init(of app: URL) {
+            let files = FileManager.default.enumerator(at: app, includingPropertiesForKeys: [.fileSizeKey])
+            while let file = files?.nextObject() as? URL {
+                items += 1
+                bytes += (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+            }
+        }
+    }
+
+    static func isFolder(_ url: URL) -> Bool {
+        var info = stat()
+        return lstat(url.path, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR
+    }
+
+    // MARK: Files
+
+    /// The name a browser partial will become ("X.dmg.crdownload" → "X.dmg").
     static func finishedName(forPartial name: String) -> String? {
         for suffix in partialSuffixes where name.hasSuffix(suffix) {
             let base = String(name.dropLast(suffix.count))
@@ -136,9 +241,10 @@ final class DownloadsWatcher {
         return nil
     }
 
-    /// A `.dmg` name, not hidden. Partials (`X.dmg.part`) don't end in `.dmg`.
+    /// A `.dmg` or `.zip` name, not hidden. Partials (`X.dmg.part`) end in neither.
     static func isCandidateName(_ name: String) -> Bool {
-        !name.hasPrefix(".") && name.lowercased().hasSuffix(".dmg")
+        let lower = name.lowercased()
+        return !name.hasPrefix(".") && (lower.hasSuffix(".dmg") || lower.hasSuffix(".zip"))
     }
 
     /// A finished rename: report it now if it passes the quick check.
@@ -176,7 +282,7 @@ final class DownloadsWatcher {
         guard !hasPartial, reported[url.path] != file else { return }
         reported[url.path] = file
         Log.watcher.info("accepted \(url.lastPathComponent, privacy: .public)")
-        onFinished(url)
+        onChange(.file(url))
     }
 
     /// The size of a regular file, never following a symlink; nil for anything else.

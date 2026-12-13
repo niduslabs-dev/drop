@@ -62,14 +62,16 @@ let package = Package(
             dependencies: ["ReaderCore", "Extractor"],
             linkerSettings: [.linkedLibrary("z")]
         ),
-        .target(name: "Installer", dependencies: ["DMGReader", "DiskImage", "Extractor", "Mounter", "Verifier"]),
+        .target(
+            name: "Installer",
+            dependencies: ["DMGReader", "DiskImage", "Downloads", "Extractor", "Mounter", "Verifier"]),
         .target(name: "Onboarding"),
         .executableTarget(name: "DMGInspect", dependencies: ["DMGReader", "Extractor", "Verifier"]),
         .executableTarget(name: "DropImpact", dependencies: ["Installer", "DiskImage", "Extractor"]),
         .executableTarget(
             name: "DropApp",
             dependencies: [
-                "Installer", "DiskImage", "Extractor", "Mounter", "Verifier", "Onboarding",
+                "Installer", "DiskImage", "Downloads", "Extractor", "Mounter", "Verifier", "Onboarding",
                 .product(name: "Sparkle", package: "Sparkle"),
             ],
             linkerSettings: [
@@ -86,11 +88,13 @@ let package = Package(
         .testTarget(name: "VerifierTests", dependencies: ["Verifier", "DMGReader", "Extractor"]),
         .testTarget(
             name: "InstallerTests",
-            dependencies: ["Installer", "DMGReader", "DiskImage", "Extractor", "Mounter", "Verifier"]),
+            dependencies: [
+                "Installer", "DMGReader", "DiskImage", "Downloads", "Extractor", "Mounter", "Verifier",
+            ]),
         .testTarget(name: "DownloadsTests", dependencies: ["Downloads", "Extractor", "ReaderCore"]),
         .testTarget(name: "OnboardingTests", dependencies: ["Onboarding"]),
         // The app's pure logic (activation policy, layout rhythm), tested through
         // `@testable import` of the executable target.
-        .testTarget(name: "DropAppTests", dependencies: ["DropApp"]),
+        .testTarget(name: "DropAppTests", dependencies: ["DropApp", "Downloads", "Installer"]),
     ]
 )

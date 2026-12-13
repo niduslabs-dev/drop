@@ -1,6 +1,7 @@
 #if DEBUG
     import AppKit
     import DiskImage
+    import Downloads
     import Installer
     import Onboarding
     import SwiftUI
@@ -72,7 +73,25 @@
                 "window-self-same", "done-update", "size-lands", "window-size-lands", "roll-soak",
                 "row-downloading-roll", "notes", "notes-idle", "notes-empty", "close", "close-next",
                 "update-close", "update-close-install",
-            ] + rowStates.map { "row-\($0)" }
+            ] + rowStates.map { "row-\($0)" } + downloadStates.flatMap { [$0.name, "window-\($0.name)"] }
+
+        /// Zip and Safari states (the zip-and-app board): what arrived, and the state it
+        /// borrows. Safari's have no window in the app; the forms exist for checks only.
+        private static let downloadStates: [(name: String, file: String, state: String)] = [
+            ("zip-reading", "Linea-2.4.1.zip", "reading"), ("zip-found", "Linea-2.4.1.zip", "arriving"),
+            ("zip-done", "Linea-2.4.1.zip", "done"), ("zip-pkg", "Vaultr-Setup.zip", "pkg"),
+            ("zip-two-apps", "Vaultr-Suite.zip", "two-apps"), ("zip-app-pkg", "Vaultr-2.0.zip", "app-pkg"),
+            ("zip-locked", "Vaultr-Pro.zip", "locked"), ("safari-app", "Linea.app", "arriving"),
+            ("safari-folder", "Linea-2.4.1", "arriving"), ("safari-done", "Linea.app", "done"),
+        ]
+
+        private static func download(_ name: String) -> Download {
+            let url = URL(filePath: "/Users/Shared/Downloads/\(name)")
+            if name.hasSuffix(".zip") { return .zip(url) }
+            if name.hasSuffix(".app") { return .app(AppDownload(item: .app(url))) }
+            if name.hasSuffix(".dmg") { return .diskImage(url) }
+            return .app(AppDownload(item: .folder(url, app: url.appending(path: "Linea.app"))))
+        }
 
         private static let lineaBlue = Color(red: 0x2F / 255, green: 0x6F / 255, blue: 0xEB / 255)
         private static let tinkerPurple = Color(red: 0x8E / 255, green: 0x5B / 255, blue: 0xD8 / 255)
@@ -618,8 +637,10 @@
 
         static func makeModel(_ requested: String) -> PanelModel {
             let opened = requested.hasPrefix("window")
-            let state = opened ? String(requested.dropFirst("window-".count)) : requested
-            let image: String
+            let asked = opened ? String(requested.dropFirst("window-".count)) : requested
+            let other = downloadStates.first { $0.name == asked }
+            let state = other?.state ?? asked
+            var image: String
             switch state {
             case "warning", "unsigned": image = "Tinkerpad-0.9.dmg"
             case "self-newer": image = "Drop-1.0.1.dmg"
@@ -628,8 +649,9 @@
             case "password", "password-wrong": image = "Ledgerly-Pro.dmg"
             default: image = "Linea-2.4.1.dmg"
             }
+            image = other?.file ?? image
             let model = PanelModel(
-                dmg: URL(filePath: "/Users/Shared/Downloads/\(image)"),
+                download: download(image),
                 origin: opened ? .opened : .watched(folderName: "Downloads"), location: .applications,
                 trashImage: true)
             model.iconOverride = .tile(lineaBlue, symbol: "line.diagonal")
@@ -681,6 +703,13 @@
                 model.state = .ready(linea)
                 model.state = .installed(URL(filePath: "/Applications/Extraordinarily Long App Name.app"))
                 model.trashedImage = URL(filePath: "/Users/Shared/.Trash/\(image)")
+            case "two-apps", "app-pkg", "locked":
+                model.iconOverride = nil
+                model.state = .cannotInstall(
+                    state == "locked"
+                        ? .locked
+                        : state == "app-pkg"
+                            ? .appAndPackage : .multipleApps(names: ["Vaultr Sync.app", "Vaultr.app"]))
             case "done":
                 model.state = .ready(linea)
                 model.state = .installed(URL(filePath: "/Applications/Linea.app"))

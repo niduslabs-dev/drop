@@ -429,7 +429,7 @@ final class PanelWindowController: NSObject, NSWindowDelegate {
             self.slide = slide
         }
         popup.invalidateShadow()
-        if let model { Log.panel.info("panel ordered front \(model.dmg.lastPathComponent, privacy: .public)") }
+        if let model { Log.panel.info("panel ordered front \(model.download.url.lastPathComponent, privacy: .public)") }
     }
 
     private func resizePopup(to size: CGSize) {
@@ -525,7 +525,9 @@ final class PanelWindowController: NSObject, NSWindowDelegate {
             windowPlacementPending = false
             ActivationPolicy.opened(.install)
             WindowPresence.present(window)
-            if let model { Log.panel.info("panel ordered front \(model.dmg.lastPathComponent, privacy: .public)") }
+            if let model {
+                Log.panel.info("panel ordered front \(model.download.url.lastPathComponent, privacy: .public)")
+            }
         }
     }
 }

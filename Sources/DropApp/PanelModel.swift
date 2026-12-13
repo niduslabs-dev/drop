@@ -1,5 +1,6 @@
 import AppKit
 import DiskImage
+import Downloads
 import Installer
 import Observation
 import SwiftUI
@@ -15,7 +16,7 @@ enum PanelAction: Sendable, Equatable {
     case cancelInstall
     case openImage
     case openInstaller
-    case showImageInFinder
+    case showDownloadInFinder
     case showAppInFinder
     case openApp
     case undoTrash
@@ -52,7 +53,7 @@ enum PanelIcon {
     case placeholder(symbol: String)
 }
 
-/// One DMG's panel: the session's latest state plus the choices made on the panel.
+/// One download's panel: the session's latest state plus the choices made on the panel.
 @MainActor
 @Observable
 final class PanelModel: Identifiable {
@@ -65,7 +66,7 @@ final class PanelModel: Identifiable {
     }
 
     let id = UUID()
-    let dmg: URL
+    let download: Download
     let origin: Origin
     var state: InstallState = .reading {
         didSet {
@@ -125,8 +126,9 @@ final class PanelModel: Identifiable {
     let notarizationClock: NotarizationRowClock
     /// Which lookup the clock is timing: the `asking` attempt, or 0 for the full check.
     @ObservationIgnored private var clockedLookup: Int?
-    /// Where the disk image went after install, for Undo.
+    /// Where the download went after install, and where it was, for Undo.
     var trashedImage: URL?
+    var trashedFrom: URL?
     var installedApp: URL?
     /// The installed copy of the app being updated is running (Update board).
     var appIsRunning = false
@@ -157,15 +159,31 @@ final class PanelModel: Identifiable {
     @ObservationIgnored var send: (PanelAction) -> Void = { _ in }
 
     init(
-        dmg: URL, origin: Origin, location: InstallLocation, trashImage: Bool,
+        download: Download, origin: Origin, location: InstallLocation, trashImage: Bool,
         notarizationClock: NotarizationRowClock = NotarizationRowClock()
     ) {
         self.notarizationClock = notarizationClock
-        self.dmg = dmg
+        self.download = download
         self.origin = origin
         self.location = location
         self.destinationName = location.shortName
         self.trashImage = trashImage
+    }
+
+    /// A panel for a disk image.
+    convenience init(
+        dmg: URL, origin: Origin, location: InstallLocation, trashImage: Bool,
+        notarizationClock: NotarizationRowClock = NotarizationRowClock()
+    ) {
+        self.init(
+            download: .diskImage(dmg), origin: origin, location: location, trashImage: trashImage,
+            notarizationClock: notarizationClock)
+    }
+
+    /// The label for `PanelAction.openImage`, the other way out: a disk image opens, a zip
+    /// or Safari's download is shown in Finder.
+    var openTitle: String {
+        if case .diskImage = download { "Open disk image" } else { "Show in Finder" }
     }
 
     var board: Board {
@@ -187,7 +205,7 @@ final class PanelModel: Identifiable {
     /// The app's name for copy: from the app itself once read (or from the licence
     /// screen's preview), else a cleaned guess from the file name, for images Drop can only
     /// read by mounting (locked, mount-only) whose licence and password come first.
-    var appName: String { summary?.name ?? preview?.name ?? ImageName.appName(fromImage: dmg) }
+    var appName: String { summary?.name ?? preview?.name ?? ImageName.appName(fromImage: download.appSource) }
 
     /// True while the signer isn't known yet: neither the fast read nor the full check has
     /// named one.
@@ -226,9 +244,20 @@ final class PanelModel: Identifiable {
         if let installedApp { return .image(NSWorkspace.shared.icon(forFile: installedApp.path)) }
         if let appIcon { return .image(appIcon) }
         switch board {
-        case .fallback: return .placeholder(symbol: "externaldrive")
+        case .fallback: return .placeholder(symbol: fallbackSymbol)
         case .password: return .placeholder(symbol: "lock")
         default: return .image(NSWorkspace.shared.icon(for: .applicationBundle))
+        }
+    }
+}
+
+extension PanelModel {
+    /// The tile's glyph when Drop can't install: what kind of thing arrived.
+    fileprivate var fallbackSymbol: String {
+        switch download {
+        case .diskImage: "externaldrive"
+        case .zip: state == .cannotInstall(.locked) ? "lock.doc" : "doc.zipper"
+        case .app: "folder"
         }
     }
 }

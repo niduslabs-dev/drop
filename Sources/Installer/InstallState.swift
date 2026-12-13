@@ -228,6 +228,10 @@ public enum CannotInstallReason: Sendable, Equatable {
     case noApp
     /// More than one app (v2 scope).
     case multipleApps(names: [String])
+    /// An app beside an installer package: Drop can't tell which one installs.
+    case appAndPackage
+    /// A password-protected zip.
+    case locked
     /// Names in the app that the destination volume can't keep apart (case or
     /// normalisation). `paths` are from the app's name down.
     case nameCollision(paths: [String])

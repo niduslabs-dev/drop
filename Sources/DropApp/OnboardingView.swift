@@ -191,13 +191,13 @@ struct OnboardingView: View {
             Content(
                 title: "Install apps without the drag",
                 body:
-                    "Drop opens new disk images for you, shows who made the app, and puts it in Applications. No mounting, no ejecting.",
+                    "Drop opens new app downloads for you, shows who made the app, and puts it in Applications. No mounting, no unzipping.",
                 info: nil)
         case .downloads:
             Content(
                 title: "Drop watches your Downloads",
                 body:
-                    "When a disk image finishes downloading, a small panel slides in at the top right. Click Install and you\u{2019}re done.",
+                    "When an app finishes downloading, a small panel slides in at the top right. Click Install and you\u{2019}re done.",
                 info: "macOS will ask you to let Drop read your Downloads folder.")
         case .diskImages:
             Content(
@@ -209,13 +209,13 @@ struct OnboardingView: View {
             Content(
                 title: "Start Drop when you log in?",
                 body:
-                    "Drop runs quietly in the background, with no Dock icon. It only shows up when a disk image arrives.",
+                    "Drop runs quietly in the background, with no Dock icon. It only shows up when a new app arrives.",
                 info: "macOS will show that a background item was added.")
         case .done:
             Content(
                 title: "You\u{2019}re all set",
                 body:
-                    "Drop stays out of sight until a disk image arrives. Open Drop again any time to change Settings.",
+                    "Drop stays out of sight until a new app arrives. Open Drop again any time to change Settings.",
                 info: nil)
         }
     }

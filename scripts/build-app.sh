@@ -107,6 +107,16 @@ cat > "$APP/Contents/Info.plist" <<PLIST
                 <string>com.apple.disk-image-sparse-bundle</string>
             </array>
         </dict>
+        <dict>
+            <!-- In Open With for zips, never the default: Archive Utility stays the zip app. -->
+            <key>CFBundleTypeName</key><string>ZIP Archive</string>
+            <key>CFBundleTypeRole</key><string>Viewer</string>
+            <key>LSHandlerRank</key><string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.zip-archive</string>
+            </array>
+        </dict>
     </array>
 </dict>
 </plist>

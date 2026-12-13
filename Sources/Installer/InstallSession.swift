@@ -1,6 +1,7 @@
 import DMGReader
 import DiskImage
 import Dispatch
+import Downloads
 import Extractor
 import Foundation
 import Mounter
@@ -69,6 +70,8 @@ public struct InstallOptions: Sendable {
     public var mountRoot: URL = HiddenMount.defaultRoot
     /// For timing tests: take the hidden mount even for an image the reader handles.
     var forceMountFallback = false
+    /// What confines unzipping (`UnzipOptions.sandboxTool`). Tests replace it.
+    var unzipSandbox = Unzipper.sandboxExec
     /// The signature check. Tests replace it to hold a check open; the app never does.
     var verify: @Sendable (_ app: URL, _ qos: DispatchQoS.QoSClass) async -> Verdict = {
         await Verifier.verdict(app: $0, qos: $1)
@@ -110,7 +113,8 @@ public struct InstallOptions: Sendable {
     }
 }
 
-/// One DMG on its way into the destination: reads it, asks for the licence when there is
+/// One download on its way into the destination (a disk image, a zip or Safari's unzipped
+/// app; what follows is the disk image's path, the others share it from identification on): reads it, asks for the licence when there is
 /// one, stages and checks the app in the background, then installs it on `install()`.
 ///
 /// **Threading.** An actor: every state change and command is serialised on it, and any
@@ -125,7 +129,7 @@ public struct InstallOptions: Sendable {
 /// until `install()` or `cancel()`; call `cancel()` (or `notNow()`) whenever the panel
 /// closes without installing, or the staged copy stays until the next launch's sweep.
 public actor InstallSession {
-    public nonisolated let dmg: URL
+    public nonisolated let download: Download
     public nonisolated let options: InstallOptions
     /// Every state the session enters, in order. Finishes after the final state.
     public nonisolated let updates: AsyncStream<InstallState>
@@ -221,12 +225,24 @@ public actor InstallSession {
     /// Waits for a network path to come back after "Couldn't reach Apple".
     private var networkTask: Task<Void, Never>?
 
-    public init(dmg: URL, options: InstallOptions) {
-        self.dmg = dmg
+    public init(download: Download, options: InstallOptions) {
+        self.download = download
         self.options = options
         destination = options.destination
         (updates, continuation) = AsyncStream.makeStream(bufferingPolicy: .unbounded)
     }
+
+    public init(dmg: URL, options: InstallOptions) {
+        self.init(download: .diskImage(dmg), options: options)
+    }
+
+    /// The disk image, when that is what's being installed.
+    private nonisolated var diskImage: URL? {
+        if case .diskImage(let url) = download { url } else { nil }
+    }
+
+    /// The disk image. Only the disk image path reads it.
+    private nonisolated var dmg: URL { download.url }
 
     /// Starts reading the image. Later calls do nothing.
     public func start() {
@@ -473,6 +489,11 @@ public actor InstallSession {
     // MARK: - The pipeline
 
     private func run() async {
+        switch download {
+        case .diskImage: break
+        case .zip(let url): return await runZip(url)
+        case .app(let found): return await runApp(found)
+        }
         if options.forceMountFallback { return await runMounted(.unsupportedContainer("forced by the options")) }
         let opened: OpenedImage
         let app: Entry
@@ -512,6 +533,89 @@ public actor InstallSession {
             return finish(with: error)
         }
         await identifyAndStage(app, from: opened.fileSystem, udif: opened.image.udif)
+    }
+
+    /// A zip: its table of contents says what it holds, and the app is read out of it until
+    /// it is unpacked into staging.
+    private func runZip(_ url: URL) async {
+        let app: Entry
+        let fileSystem: ZipFileSystem
+        do {
+            let archive = try await Self.onThread(qos: .userInitiated) { try ZipArchive(url: url) }
+            timings.opened = elapsed()
+            guard !stopFlag.isSet else { return finishCancelled() }
+            switch ZipContents.of(archive) {
+            case .nothing: return finishCancelled()
+            case .cannotInstall(.locked): state = .cannotInstall(.locked)
+            case .cannotInstall(.appAndPackage): state = .cannotInstall(.appAndPackage)
+            case .cannotInstall(.multipleApps(let names)): state = .cannotInstall(.multipleApps(names: names))
+            case .packages(let paths, _):
+                state = .cannotInstall(.packageOnly(names: paths.map { ($0 as NSString).lastPathComponent }))
+            case .app(let path, _):
+                let folder = (path as NSString).deletingLastPathComponent
+                fileSystem = try ZipFileSystem(archive, folder: folder)
+                guard let found = try fileSystem.lookup([(path as NSString).lastPathComponent]) else {
+                    throw ReaderError.corrupt("\(path) isn't in the zip")
+                }
+                app = found
+                return await identifyAndStage(app, from: fileSystem, udif: nil)
+            }
+        } catch {
+            finish(with: error)
+        }
+    }
+
+    /// Safari's unzipped app: staged straight from the folder it sits in.
+    private func runApp(_ found: AppDownload) async {
+        guard !found.hasPackage else {
+            state = .cannotInstall(.appAndPackage)
+            return
+        }
+        let parent = found.app.deletingLastPathComponent()
+        let fileSystem: MountedFileSystem
+        let app: Entry
+        do {
+            fileSystem = try await Self.onThread(qos: .userInitiated) {
+                try MountedFileSystem(mountPoint: parent, volumeName: parent.lastPathComponent)
+            }
+            let name = found.app.lastPathComponent
+            guard let entry = try await Self.onThread(qos: .userInitiated, { try fileSystem.lookup([name]) }) else {
+                throw ReaderError.corrupt("\(name) has gone")
+            }
+            app = entry
+        } catch {
+            return finish(with: error)
+        }
+        timings.opened = elapsed()
+        await identifyAndStage(app, from: fileSystem, udif: nil)
+    }
+
+    /// Unpacks the zip into `area`. `ditto` can't be paused, so in Low Power Mode or heat
+    /// this waits before it starts.
+    private func unzip(_ zip: URL, app: Entry, into area: StagingArea, quarantine: String?) async throws -> StagedApp {
+        await waitUntilUnconstrained()
+        guard !stopFlag.isSet else {
+            Extractor.discard(area)
+            throw ExtractorError.cancelled
+        }
+        timings.stagingStarted = elapsed()
+        let stop = stopFlag
+        let total = summary?.size ?? 0
+        let name = app.name
+        let sandbox = options.unzipSandbox
+        return try await Self.onThread(qos: .userInitiated) {
+            var options = UnzipOptions(
+                quarantine: quarantine, isCancelled: { stop.isSet },
+                progress: { done in
+                    // The zip can hold more than the app: full only once it is staged.
+                    let progress = InstallProgress(bytesDone: min(done, total - min(total, 1)), bytesTotal: total)
+                    Task { await self.progressed(progress) }
+                })
+            options.sandboxTool = sandbox
+            guard case .app(let staged) = try Unzipper.unpack(zip, into: area, options: options), staged.name == name
+            else { throw ReaderError.corrupt("the zip changed while it was read") }
+            return staged
+        }
     }
 
     /// The hidden-mount fallback: licence (when readable), password (when encrypted),
@@ -634,12 +738,14 @@ public actor InstallSession {
         _ app: Entry, summary identified: AppSummary, from fileSystem: any FileSystem, udif: UDIFDevice?
     ) async {
         let destination = self.destination
-        let dmgURL = dmg
+        let ticketSource = diskImage
+        let quarantineSource = download.appSource
         let prepared: Prepared
         do {
             prepared = try await Self.onThread(qos: runsFast ? .userInitiated : .utility) {
                 try Prepared.make(
-                    app: app, summary: identified, fileSystem: fileSystem, destination: destination, dmg: dmgURL)
+                    app: app, summary: identified, fileSystem: fileSystem, destination: destination,
+                    ticketSource: ticketSource, quarantineSource: quarantineSource)
             }
         } catch {
             return finish(with: error)
@@ -661,9 +767,13 @@ public actor InstallSession {
 
         let staged: StagedApp
         do {
-            staged = try await stage(
-                app, from: fileSystem, udif: udif, into: prepared.area, quarantine: prepared.quarantine)
-        } catch let error as ReaderError where error.wantsMountFallback && mount == nil {
+            if case .zip(let url) = download {
+                staged = try await unzip(url, app: app, into: prepared.area, quarantine: prepared.quarantine)
+            } else {
+                staged = try await stage(
+                    app, from: fileSystem, udif: udif, into: prepared.area, quarantine: prepared.quarantine)
+            }
+        } catch let error as ReaderError where error.wantsMountFallback && mount == nil && diskImage != nil {
             // A decmpfs file found while planning: nothing was written yet.
             conditionsTask?.cancel()
             conditionsTask = nil
@@ -795,12 +905,12 @@ public actor InstallSession {
     /// it as soon as it's in: "Signed by …" about 150 ms after the popup instead of after
     /// the whole app is staged and checked.
     private func startPeek(_ app: Entry, in fileSystem: any FileSystem) {
-        let dmg = self.dmg
+        let ticketSource = diskImage
         let root = options.peekRoot
         let peek = options.peek
         peekTask = Task {
             let result = try? await Self.onThread(qos: .userInitiated) { () -> SignerPeek.Result? in
-                let dmgTicket = (try? Verifier.ticket(fromDMG: dmg.path)) ?? nil
+                let dmgTicket = ticketSource.flatMap { (try? Verifier.ticket(fromDMG: $0.path)) ?? nil }
                 return peek(app, fileSystem, dmgTicket, root)
             }
             await self.applyPeek(result ?? nil)
@@ -1024,13 +1134,13 @@ public actor InstallSession {
         return try await Self.onThread(qos: background ? .background : .userInitiated) {
             try Extractor.stage(app: app, from: fileSystem, into: area, options: stageOptions) { progress in
                 guard throttle.shouldEmit(progress) else { return }
-                Task { await self.progressed(progress) }
+                let next = InstallProgress(bytesDone: progress.bytesDone, bytesTotal: progress.bytesTotal)
+                Task { await self.progressed(next) }
             }
         }
     }
 
-    private func progressed(_ progress: StageProgress) {
-        let next = InstallProgress(bytesDone: progress.bytesDone, bytesTotal: progress.bytesTotal)
+    private func progressed(_ next: InstallProgress) {
         if next.bytesDone > lastProgress.bytesDone { lastProgress = next }
         switch state {
         case .preparing(let summary, let current) where next.bytesDone > current.bytesDone:
@@ -1194,14 +1304,15 @@ private struct Prepared: Sendable {
     var area: StagingArea
 
     static func make(
-        app: Entry, summary identified: AppSummary, fileSystem: any FileSystem, destination: URL, dmg: URL
+        app: Entry, summary identified: AppSummary, fileSystem: any FileSystem, destination: URL, ticketSource: URL?,
+        quarantineSource: URL
     ) throws -> Prepared {
         var summary = identified
         summary.size = try summary.size ?? InstallSession.size(of: app, in: fileSystem)
 
         // A DMG without a ticket, or one this code can't parse, just means nothing to staple.
-        let ticket = try? Verifier.ticket(fromDMG: dmg.path)
-        let quarantine = try Quarantine.read(at: dmg)
+        let ticket = ticketSource.flatMap { (try? Verifier.ticket(fromDMG: $0.path)) ?? nil }
+        let quarantine = try Quarantine.read(at: quarantineSource)
         let area = try Extractor.makeStagingArea(for: destination)
         return Prepared(
             summary: summary, ticket: ticket,

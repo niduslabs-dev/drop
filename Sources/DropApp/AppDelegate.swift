@@ -157,6 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
 
         sweepLeftovers()
+        controller.sweepPackages()
         if !launch.manageLoginItem {
             Log.app.info("Login item left alone (test launch); status \(SMAppService.mainApp.status.rawValue)")
         }
@@ -287,15 +288,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Open With › Drop, or a double-click when Drop is the default for disk images. An
-    /// explicit open always gets a panel, even for an image dismissed or installed before.
+    /// Open With › Drop for a disk image or zip, or a double-click when Drop is the default
+    /// for disk images. An explicit open always gets a panel, even for a file dismissed or
+    /// installed before.
     func application(_ application: NSApplication, open urls: [URL]) {
-        let images = urls.filter(\.isFileURL)
+        let files = urls.filter(\.isFileURL)
         guard isLaunched else {
-            pendingOpens += images
+            pendingOpens += files
             return
         }
-        for url in images { controller.enqueue(url, origin: .opened) }
+        for url in files { controller.enqueue(url, origin: .opened) }
     }
 
     private func setOpensDiskImages(_ on: Bool) {
@@ -344,8 +346,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         watcher = nil
         guard wanted else { return }
         let name = watchedFolderName
-        let watcher = DownloadsWatcher(folder: watchedFolder) { [weak self] url in
-            self?.controller.enqueue(url, origin: .watched(folderName: name))
+        // Apps Drop installs keep their quarantine, so a folder it installs into is never
+        // watched for apps.
+        let destinations = launch.destination.map { [$0] } ?? InstallLocation.allCases.map(\.url)
+        let folder = watchedFolder.standardizedFileURL.path
+        let watchesApps = !destinations.contains { $0.standardizedFileURL.path == folder }
+        let watcher = DownloadsWatcher(folder: watchedFolder, watchesApps: watchesApps) { [weak self] change in
+            switch change {
+            case .file(let url): self?.controller.enqueue(url, origin: .watched(folderName: name))
+            case .app(let found): self?.controller.enqueue(.app(found), origin: .watched(folderName: name))
+            case .gone(let url): self?.controller.withdraw(url)
+            }
         }
         watcher.start()
         self.watcher = watcher

@@ -182,13 +182,13 @@ final class ManualSleeper: Sendable {
     func neitherSurfaceOffersTheSettings(file: String) throws {
         let text = try source(file)
         #expect(!text.contains("\"Install to\""))
-        #expect(!text.contains("Move the disk image to the Trash"))
+        #expect(!text.contains("Move the download to the Trash"))
         #expect(!text.contains("changeLocation"))
     }
 
     @Test func settingsStillOffersBoth() throws {
         let text = try source("SettingsView.swift")
-        #expect(text.contains("Move the disk image to the Trash"))
+        #expect(text.contains("Move the download to the Trash"))
         #expect(text.contains("Install apps to"))
     }
 }

@@ -88,7 +88,7 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: Theme.Settings.groupSpacing) {
                 group("Watching") {
                     SwitchRow(
-                        title: "Ask when a new disk image arrives", caption: "Turn off to pause watching.",
+                        title: "Ask when a new app arrives", caption: "Turn off to pause watching.",
                         isOn: $preferences.askOnNewImage)
                     DisclosureRow(
                         title: "Folder", value: FileManager.default.displayName(atPath: preferences.watchedFolder.path),
@@ -101,7 +101,7 @@ struct SettingsView: View {
                             options: InstallLocation.selectOptions
                         ) { preferences.installLocation = $0 }
                     }
-                    SwitchRow(title: "Move the disk image to the Trash", isOn: $preferences.trashImage)
+                    SwitchRow(title: "Move the download to the Trash", isOn: $preferences.trashImage)
                     SwitchRow(title: "Open the app when it's installed", isOn: $preferences.openAfterInstall)
                     skipPromptRow
                 }

@@ -105,6 +105,11 @@ import Testing
             ("absolute", [app, .file("/tmp/drop-escaped")]),
             ("absolute link", [app, .link("A.app/out", "/tmp")]),
             ("climbing link", [app, .link("A.app/out", "../..")]),
+            ("shortcut inside the app", [app, .link("A.app/Applications", "/Applications")]),
+            ("shortcut in a folder of the app", [app, .link("A.app/Contents/Applications", "/Applications")]),
+            ("link under Applications", [app, .link("Apps", "/Applications/Utilities")]),
+            ("link elsewhere beside the app", [app, .link("Downloads", "/Users")]),
+            ("file through the shortcut", [app, .link("Apps", "/Applications"), .file("Apps/x")]),
             // Each link stays inside by its text; together they climb out.
             ("chained links", [app, .link("A.app/here", ".."), .link("A.app/up", "here/..")]),
             ("file through a link", [app, .link("A.app/d", "Contents"), .file("A.app/d/x")]),
@@ -135,6 +140,30 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: "/tmp/drop-escaped"))
     }
 
+    /// The disk-image-style `Applications` shortcut beside the app is deleted, not followed,
+    /// whether the zip was written by hand or by `ditto` with its attributes kept apart.
+    @Test func theApplicationsShortcutIsDropped() throws {
+        let scratch = try Scratch("shortcut")
+        defer { scratch.remove() }
+        let source = try scratch.folder("src/Tiny")
+        try makeSignedApp(at: source.appending(path: "Tiny.app"))
+        try FileManager.default.createSymbolicLink(
+            atPath: source.appending(path: "Applications").path, withDestinationPath: "/Applications")
+        let made = scratch.root.appending(path: "made.zip")
+        try #require(try run("/usr/bin/ditto", ["-c", "-k", "--sequesterRsrc", source.path, made.path]) == 0)
+        let written = try zip([Self.app, .link("Applications", "/Applications")], in: scratch)
+        for archive in [made, written] {
+            let (result, area) = try unpack(archive, scratch)
+            defer { Extractor.removeTree(area.url.path) }
+            guard case .app = result else {
+                Issue.record("expected an app")
+                return
+            }
+            #expect(try listing(area.url).count == 1)
+        }
+        #expect(FileManager.default.fileExists(atPath: "/Applications"))
+    }
+
     @Test func namesDifferingOnlyByCaseAreRefused() throws {
         let scratch = try Scratch("case")
         defer { scratch.remove() }
@@ -155,6 +184,24 @@ import Testing
             #expect((process.terminationStatus == 0) == allowed)
             #expect(FileManager.default.fileExists(atPath: folder + "/file") == allowed)
         }
+    }
+
+    /// Without a working sandbox nothing is unpacked: a missing `sandbox-exec`, or one that
+    /// fails.
+    @Test(arguments: ["/usr/bin/no-such-sandbox-exec", "/usr/bin/false"]) func failsClosed(sandbox: String) throws {
+        let scratch = try Scratch("closed")
+        defer { scratch.remove() }
+        let area = try Extractor.makeStagingArea(for: try scratch.folder("Applications"))
+        var options = UnzipOptions(quarantine: nil)
+        options.sandboxTool = sandbox
+        let archive = try zip([Self.app], in: scratch)
+        #expect(throws: (any Error).self) { try Unzipper.unpack(archive, into: area, options: options) }
+        #expect(!FileManager.default.fileExists(atPath: area.url.path))
+        let packages = PackageStaging(root: try scratch.folder("packages"))
+        let package = try zip([.file("Tiny.pkg")], in: scratch, name: "pkg.zip")
+        #expect(throws: (any Error).self) { try packages.unpack(package, options: options) }
+        // Discarded folders are renamed aside and deleted behind.
+        #expect(try listing(packages.root).allSatisfy { $0.hasPrefix(Extractor.discardedPrefix) })
     }
 
     @Test func refusesAZipBiggerThanItSays() throws {
@@ -188,5 +235,33 @@ import Testing
         #expect(throws: ExtractorError.cancelled) {
             try unpack(try zip([Self.app], in: scratch, name: "c.zip"), scratch, isCancelled: { true })
         }
+    }
+}
+
+@Suite struct PackageStagingTests {
+    @Test func packagesStayWhileInstallerIsOpen() throws {
+        let scratch = try Scratch("packages")
+        defer { scratch.remove() }
+        let staging = PackageStaging(root: try scratch.folder("packages"))
+        let options = UnzipOptions(quarantine: downloadQuarantine)
+        let (folder, packages) = try staging.unpack(try zip([.file("Tiny.pkg")], in: scratch), options: options)
+        #expect(packages.map(\.lastPathComponent) == ["Tiny.pkg"])
+        // Outside the staging areas' names, so the launch sweep can't match it.
+        _ = Extractor.sweepNow(near: staging.root, processName: ProcessInfo.processInfo.processName)
+        staging.sweep(installerIsRunning: true)
+        #expect(FileManager.default.fileExists(atPath: packages[0].path))
+        staging.sweep(installerIsRunning: false)
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+    }
+
+    @Test func aZipWithAnAppIsNotAPackageZip() throws {
+        let scratch = try Scratch("not-packages")
+        defer { scratch.remove() }
+        let staging = PackageStaging(root: try scratch.folder("packages"))
+        let archive = try zip([.file("A.app/x")], in: scratch)
+        #expect(throws: UnzipError.nothingToInstall) {
+            try staging.unpack(archive, options: UnzipOptions(quarantine: nil))
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: staging.root.path) == [])
     }
 }

@@ -1,10 +1,12 @@
 import AppKit
+import Downloads
+import Extractor
 import Installer
 import Mounter
 import UniformTypeIdentifiers
 
-/// Drives one `InstallSession` per DMG and shows its panel: the popup for a watched download,
-/// the centred window for an opened image. DMGs that arrive while a panel is up wait in a
+/// Drives one `InstallSession` per download and shows its panel: the popup for a watched
+/// download, the centred window for an opened file. Downloads that arrive while a panel is up wait in a
 /// queue: one panel at a time, and only the shown one is read and staged, so several
 /// downloads never stage at once in the background.
 @MainActor
@@ -17,7 +19,7 @@ final class InstallController {
     /// The running Drop, to recognise its own disk image (`SelfImage`).
     private let running: SelfImage.Running
 
-    private var queue: [(url: URL, origin: PanelModel.Origin)] = []
+    private var queue: [(download: Download, origin: PanelModel.Origin)] = []
     private var current: PanelModel?
     private var session: InstallSession?
     private var updatesTask: Task<Void, Never>?
@@ -25,6 +27,9 @@ final class InstallController {
     /// Images attached for Open Installer; kept until Installer quits or Drop does.
     private var installerMounts: [HiddenMount] = []
     private var installerObserver: NSObjectProtocol?
+    /// Where a zip's package waits for Installer, and the folders handed to it.
+    private let packages = PackageStaging()
+    private var installerFolders: [URL] = []
     /// When board 2 first showed for the current model, for `Theme.Motion.installingHold`.
     private var installingShownAt: ContinuousClock.Instant?
     /// The current panel is on its way out before its app opens (`AfterInstall`): its
@@ -80,22 +85,51 @@ final class InstallController {
 
     // MARK: Queue
 
-    /// A DMG to offer. Files already handled (installed, Not now) are ignored when they
-    /// come from the watcher; an explicit open (Open With, a double-click when Drop is the
-    /// default, a drop on the app icon) always asks.
+    /// A disk image or zip to offer, from the watcher, Open With or a drop on the icon.
     func enqueue(_ url: URL, origin: PanelModel.Origin) {
         let url = url.standardizedFileURL
+        guard url.pathExtension.lowercased() == "zip" else { return enqueue(.diskImage(url), origin: origin) }
+        // A zip with no app or package shows nothing at all, so its table of contents is
+        // read before there is a panel.
+        Task {
+            let contents = await Task.detached(priority: .userInitiated) {
+                (try? ZipArchive(url: url)).map(ZipContents.of) ?? .nothing
+            }.value
+            if contents == .nothing {
+                Log.app.info("Nothing to install in \(url.lastPathComponent, privacy: .public)")
+            } else {
+                enqueue(.zip(url), origin: origin)
+            }
+        }
+    }
+
+    /// A download to offer. Ones already handled (installed, Not now) are ignored when they
+    /// come from the watcher; an explicit open (Open With, a double-click when Drop is the
+    /// default, a drop on the app icon) always asks.
+    func enqueue(_ download: Download, origin: PanelModel.Origin) {
+        let url = download.url
         if case .watched = origin, let file = HandledFile(url: url), store.isHandled(file) { return }
-        guard current?.dmg != url, !queue.contains(where: { $0.url == url }) else { return }
-        queue.append((url, origin))
+        guard current?.download.url != url, !queue.contains(where: { $0.download.url == url }) else { return }
+        queue.append((download, origin))
         if current == nil { startNext() }
+    }
+
+    /// The watcher saw a download go away before it was installed, such as a zip Safari
+    /// unzipped and removed: its panel goes too.
+    func withdraw(_ url: URL) {
+        queue.removeAll { $0.download.url == url }
+        guard let model = current, model.download.url == url, case .watched = model.origin,
+            model.installStartedAt == nil, model.board != .done, !isClosingToOpen,
+            !FileManager.default.fileExists(atPath: url.path)
+        else { return }
+        dismiss(model)
     }
 
     private func startNext() {
         guard current == nil, !queue.isEmpty else { return }
         let next = queue.removeFirst()
         let model = PanelModel(
-            dmg: next.url, origin: next.origin, location: preferences.installLocation,
+            download: next.download, origin: next.origin, location: preferences.installLocation,
             trashImage: preferences.trashImage)
         model.destinationName = destinationName(for: model.location)
         model.send = { [weak self, weak model] action in
@@ -106,9 +140,9 @@ final class InstallController {
         installingShownAt = nil
         startSession(for: model)
         // Up at once with the file name and "Reading…"; the boards fill in as the session
-        // reads the image, so the popup never waits for the image to open.
+        // reads the download, so the popup never waits for it to open.
         panel.show(model)
-        model.latency = LatencyMarks(dmg: model.dmg)
+        model.latency = LatencyMarks(dmg: model.download.url)
     }
 
     private func startSession(for model: PanelModel) {
@@ -125,7 +159,7 @@ final class InstallController {
             // usually ends before Install; Low Power Mode and heat still wait.
             fullSpeedWhenUnconstrained: true,
             notarizationLookupTimeout: Theme.Timing.notarizationLateAnswer)
-        let session = InstallSession(dmg: model.dmg, options: options)
+        let session = InstallSession(download: model.download, options: options)
         self.session = session
         updatesTask = Task { [weak self] in
             await session.start()
@@ -150,7 +184,7 @@ final class InstallController {
         model.noteProgress()
         model.latency?.observe(model)
         if !hadSummary, model.summary != nil {
-            Log.panel.info("summary shown \(model.dmg.lastPathComponent, privacy: .public)")
+            Log.panel.info("summary shown \(model.download.url.lastPathComponent, privacy: .public)")
         }
         if case .installing = state, installingShownAt == nil { installingShownAt = .now }
         if model.selfImage == nil, let summary = state.summary,
@@ -234,12 +268,16 @@ final class InstallController {
         case .notNow, .disagreeLicence: dismiss(model)
         case .close: finish(model)
         case .openImage:
-            DiskImageHandler.openWithMounter(model.dmg)
+            if case .diskImage(let dmg) = model.download {
+                DiskImageHandler.openWithMounter(dmg)
+            } else {
+                reveal(model.download.url)
+            }
             dismiss(model)
         case .openInstaller: openInstaller(model)
-        case .showImageInFinder: NSWorkspace.shared.activateFileViewerSelecting([model.dmg])
+        case .showDownloadInFinder: reveal(model.download.url)
         case .showAppInFinder:
-            if let app = model.installedApp { NSWorkspace.shared.activateFileViewerSelecting([app]) }
+            if let app = model.installedApp { reveal(app) }
             finish(model)
         case .openApp:
             if let app = model.installedApp { NSWorkspace.shared.open(app) }
@@ -303,18 +341,21 @@ final class InstallController {
 
     private func installed(_ app: URL, model: PanelModel, session: InstallSession) {
         model.installedApp = app
-        if case .watched = model.origin { store.markHandled(model.dmg) }
+        if case .watched = model.origin { store.markHandled(model.download.url) }
         let plan = AfterInstallPlan(
             openAfterInstall: preferences.openAfterInstall, wasRunning: model.reopenAfterInstall)
         let trashFolder = launch.trashFolder
-        // The image is trashed whether or not the panel is still up to offer Undo.
+        // The download is trashed whether or not the panel is still up to offer Undo.
         let trashing = Task {
             guard model.trashImage else { return }
             await session.waitUntilDone()
+            // Looked up now: a folder goes whole only if it still holds nothing but the app.
+            let item = model.download.itemToTrash()
             do {
-                model.trashedImage = try Self.trash(model.dmg, into: trashFolder)
+                model.trashedImage = try Self.trash(item, into: trashFolder)
+                model.trashedFrom = item
             } catch {
-                Log.app.error("Couldn't trash the disk image: \(error, privacy: .public)")
+                Log.app.error("Couldn't trash the download: \(error, privacy: .public)")
             }
         }
         Task {
@@ -364,13 +405,25 @@ final class InstallController {
     }
 
     private func undoTrash(_ model: PanelModel) {
-        guard let trashed = model.trashedImage else { return }
+        guard let trashed = model.trashedImage, let original = model.trashedFrom else { return }
         do {
-            try FileManager.default.moveItem(at: trashed, to: model.dmg)
+            try FileManager.default.moveItem(at: trashed, to: original)
             model.trashedImage = nil
         } catch {
-            Log.app.error("Couldn't put the disk image back: \(error, privacy: .public)")
+            Log.app.error("Couldn't put the download back: \(error, privacy: .public)")
         }
+    }
+
+    /// Selects `url` in Finder, which comes to the front; a background test only says so.
+    private func reveal(_ url: URL) {
+        guard !launch.isBackgroundTest else { return Self.report("REVEAL", url) }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    /// A stand-in's line on stdout, for the background checks.
+    private static func report(_ what: String, _ url: URL) {
+        print("\(what) \(url.path)")
+        fflush(stdout)
     }
 
     /// Moves `url` to the Trash, or into `folder` in tests. Returns where it went.
@@ -400,7 +453,7 @@ final class InstallController {
         guard current === model else { return }
         closeTask?.cancel()
         isClosingToOpen = false
-        if case .watched = model.origin { store.markHandled(model.dmg) }
+        if case .watched = model.origin { store.markHandled(model.download.url) }
         if let session, !model.state.isFinal { Task { await session.cancel() } }
         updatesTask?.cancel()
         updatesTask = nil
@@ -412,38 +465,82 @@ final class InstallController {
 
     // MARK: Open Installer
 
-    /// Attaches the image hidden and opens its package in Installer. The image stays
-    /// attached until Installer quits (or Drop does), then is detached.
     private func openInstaller(_ model: PanelModel) {
         guard case .cannotInstall(.packageOnly(let names)) = model.state, let name = names.first else { return }
-        let dmg = model.dmg
-        let accepted = model.licenceAccepted
         model.isBusy = true
         Task {
-            let result = await Task.detached(priority: .userInitiated) {
-                Result { try HiddenMount.attach(dmg, licenceAccepted: accepted) }
-            }.value
-            model.isBusy = false
-            switch result {
-            case .success(let mount):
-                installerMounts.append(mount)
-                watchInstaller()
-                let package = mount.mountPoint.appending(path: name)
-                let installer = URL(filePath: "/System/Library/CoreServices/Installer.app")
-                do {
-                    _ = try await NSWorkspace.shared.open(
-                        [package], withApplicationAt: installer, configuration: NSWorkspace.OpenConfiguration())
-                } catch {
-                    Log.app.error("Couldn't open Installer: \(error, privacy: .public)")
-                }
-                finish(model)
-            case .failure(let error):
-                Log.app.error("Couldn't attach for Installer: \(error, privacy: .public)")
-                DiskImageHandler.openWithMounter(dmg)
-                finish(model)
+            switch model.download {
+            case .diskImage(let dmg): await openInstaller(name, in: dmg, licenceAccepted: model.licenceAccepted)
+            case .zip(let zip): await openInstaller(name, unzippedFrom: zip)
+            case .app: break
             }
+            model.isBusy = false
+            finish(model)
         }
     }
+
+    /// Attaches the image hidden and opens its package in Installer. The image stays
+    /// attached until Installer quits (or Drop does), then is detached.
+    private func openInstaller(_ name: String, in dmg: URL, licenceAccepted: Bool) async {
+        let result = await Task.detached(priority: .userInitiated) {
+            Result { try HiddenMount.attach(dmg, licenceAccepted: licenceAccepted) }
+        }.value
+        switch result {
+        case .success(let mount):
+            installerMounts.append(mount)
+            watchInstaller()
+            await openWithInstaller(mount.mountPoint.appending(path: name))
+        case .failure(let error):
+            Log.app.error("Couldn't attach for Installer: \(error, privacy: .public)")
+            DiskImageHandler.openWithMounter(dmg)
+        }
+    }
+
+    /// Unzips the package into `PackageStaging`, where it stays until Installer quits. A
+    /// zip that won't unpack is shown in Finder instead.
+    private func openInstaller(_ name: String, unzippedFrom zip: URL) async {
+        let packages = packages
+        let result = await Task.detached(priority: .userInitiated) {
+            Result {
+                try packages.unpack(zip, options: UnzipOptions(quarantine: try Quarantine.read(at: zip)))
+            }
+        }.value
+        switch result {
+        case .success(let unpacked):
+            guard let package = unpacked.packages.first(where: { $0.lastPathComponent == name }) else {
+                packages.remove(unpacked.folder)
+                return reveal(zip)
+            }
+            installerFolders.append(unpacked.folder)
+            watchInstaller()
+            await openWithInstaller(package)
+        case .failure(let error):
+            Log.app.error("Couldn't unzip for Installer: \(error, privacy: .public)")
+            reveal(zip)
+        }
+    }
+
+    private func openWithInstaller(_ package: URL) async {
+        // Installer comes to the front, so a background test only says what it would open.
+        guard !launch.isBackgroundTest else { return Self.report("INSTALLER", package) }
+        let installer = URL(filePath: "/System/Library/CoreServices/Installer.app")
+        do {
+            _ = try await NSWorkspace.shared.open(
+                [package], withApplicationAt: installer, configuration: NSWorkspace.OpenConfiguration())
+        } catch {
+            Log.app.error("Couldn't open Installer: \(error, privacy: .public)")
+        }
+    }
+
+    /// Removes packages an earlier run unpacked, unless Installer is still open.
+    func sweepPackages() {
+        let packages = packages
+        let running = !NSRunningApplication.runningApplications(withBundleIdentifier: Self.installerIdentifier).isEmpty
+        if running { watchInstaller() }
+        Task.detached(priority: .utility) { packages.sweep(installerIsRunning: running) }
+    }
+
+    private nonisolated static let installerIdentifier = "com.apple.installer"
 
     private func watchInstaller() {
         guard installerObserver == nil else { return }
@@ -451,9 +548,19 @@ final class InstallController {
             forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main
         ) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-            guard app?.bundleIdentifier == "com.apple.installer" else { return }
-            MainActor.assumeIsolated { self?.detachInstallerMounts() }
+            guard app?.bundleIdentifier == Self.installerIdentifier else { return }
+            MainActor.assumeIsolated {
+                self?.detachInstallerMounts()
+                self?.installerQuit()
+            }
         }
+    }
+
+    private func installerQuit() {
+        installerFolders.removeAll()
+        // Only one Installer runs, so nothing is reading any package now.
+        let packages = packages
+        Task.detached(priority: .utility) { packages.sweep(installerIsRunning: false) }
     }
 
     func detachInstallerMounts() {

@@ -202,8 +202,8 @@ struct ImageHeader: View {
 
     private var detail: String {
         switch model.origin {
-        case .watched(let folder): "New in \(folder) \u{00B7} \(model.dmg.lastPathComponent)"
-        case .opened: model.dmg.lastPathComponent
+        case .watched(let folder): "New in \(folder) \u{00B7} \(model.download.url.lastPathComponent)"
+        case .opened: model.download.url.lastPathComponent
         }
     }
 }
