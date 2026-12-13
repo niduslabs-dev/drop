@@ -11,6 +11,11 @@ public struct ZipEntry: Sendable, Hashable {
     /// The size the zip says the item unpacks to.
     public let size: UInt64
     public let isEncrypted: Bool
+    let crc: UInt32
+    /// Whether the recorded mode says what kind of item it is; without that `ditto` ignores it.
+    let hasUnixType: Bool
+    /// A mode recorded by a system whose modes aren't read here; `ditto` reads it anyway.
+    let hasForeignMode: Bool
     let compressedSize: UInt64
     let method: UInt16
     let flags: UInt16
@@ -60,14 +65,14 @@ public struct ZipArchive: Sendable {
         static let deflated: UInt16 = 8
     }
 
-    private enum Flag {
+    enum Flag {
         static let encrypted: UInt16 = 1 << 0
         static let dataDescriptor: UInt16 = 1 << 3
     }
 
     private static let saturated32: UInt64 = 0xFFFF_FFFF
     private static let saturated16: UInt64 = 0xFFFF
-    private static let zip64Extra: UInt16 = 0x0001
+    static let zip64Extra: UInt16 = 0x0001
     private static let unixHost: UInt16 = 3
     private static let darwinHost: UInt16 = 19
     private static let dosDirectory: UInt32 = 0x10
@@ -93,6 +98,7 @@ public struct ZipArchive: Sendable {
             let host = try reader.le16(offset + 4) >> 8
             let flags = try reader.le16(offset + 8)
             let method = try reader.le16(offset + 10)
+            let crc = try reader.le32(offset + 16)
             var compressed = UInt64(try reader.le32(offset + 20))
             var size = UInt64(try reader.le32(offset + 24))
             let nameLength = Int(try reader.le16(offset + 28))
@@ -140,7 +146,10 @@ public struct ZipArchive: Sendable {
             entries.append(
                 ZipEntry(
                     path: path, kind: kind, mode: unix & 0o7777, size: kind == .directory ? 0 : size,
-                    isEncrypted: flags & Flag.encrypted != 0, compressedSize: compressed, method: method,
+                    isEncrypted: flags & Flag.encrypted != 0, crc: crc,
+                    hasUnixType: mode_t(unix) & S_IFMT != 0,
+                    hasForeignMode: unix == 0 && mode_t(truncatingIfNeeded: attributes >> 16) & S_IFMT != 0,
+                    compressedSize: compressed, method: method,
                     flags: flags, headerOffset: headerOffset))
         }
         guard offset == Int(end.size) else { throw ReaderError.corrupt("table of contents has extra bytes") }

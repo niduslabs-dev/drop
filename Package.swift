@@ -66,6 +66,7 @@ let package = Package(
             name: "Installer",
             dependencies: ["DMGReader", "DiskImage", "Downloads", "Extractor", "Mounter", "Verifier"]),
         .target(name: "Onboarding"),
+        .executableTarget(name: "ZipUnpack", dependencies: ["Downloads"]),
         .executableTarget(name: "DMGInspect", dependencies: ["DMGReader", "Extractor", "Verifier"]),
         .executableTarget(name: "DropImpact", dependencies: ["Installer", "DiskImage", "Extractor"]),
         .executableTarget(

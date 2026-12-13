@@ -76,6 +76,39 @@ final class ZipStream {
         position = end
     }
 
+    /// Checks that the deflated data ends exactly where the item does, once all is read.
+    func finish() throws {
+        guard inflating else { return }
+        var spare: UInt8 = 0
+        var status = Z_OK
+        while status != Z_STREAM_END {
+            if inputOffset == input.count, consumed < entry.compressedSize {
+                let count = Int(min(UInt64(Self.chunk), entry.compressedSize - consumed))
+                input = try file.read(at: start + consumed, count: count)
+                consumed += UInt64(count)
+                inputOffset = 0
+            }
+            let before = inputOffset
+            status = input.withUnsafeMutableBufferPointer { bytes in
+                stream.next_in = bytes.baseAddress.map { $0 + inputOffset }
+                stream.avail_in = uInt(bytes.count - inputOffset)
+                return withUnsafeMutablePointer(to: &spare) { out in
+                    stream.next_out = out
+                    stream.avail_out = 1
+                    let status = inflate(&stream, Z_NO_FLUSH)
+                    inputOffset = bytes.count - Int(stream.avail_in)
+                    return stream.avail_out == 1 ? status : Z_DATA_ERROR
+                }
+            }
+            guard status == Z_STREAM_END || (status == Z_OK && inputOffset > before) else {
+                throw ReaderError.corrupt("\(entry.path) doesn't end where it says")
+            }
+        }
+        guard consumed == entry.compressedSize, inputOffset == input.count else {
+            throw ReaderError.corrupt("\(entry.path) has data after its end")
+        }
+    }
+
     /// Reads and drops bytes up to `offset`.
     func skip(to offset: UInt64) throws {
         var scratch = [UInt8](repeating: 0, count: Self.chunk)
