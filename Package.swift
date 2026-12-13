@@ -17,6 +17,8 @@ import PackageDescription
 ///   DMG's notarization ticket into an app that has none.
 /// - `Mounter`: the hidden-mount fallback for images the readers can't handle: attaches
 ///   read-only and invisibly at a private mount point and reads the volume as a `FileSystem`.
+/// - `Downloads`: the other downloads Drop installs from, apart from the app: a zip's table
+///   of contents and its safe unpack, Safari's unzipped `.app`, and what goes to the Trash.
 /// - `Installer`: the pipeline the app drives: one `InstallSession` per DMG, from reading
 ///   through the licence, background staging and the check to the final rename.
 /// - `Onboarding`: first-launch onboarding's state machine, apart from the app so its
@@ -55,6 +57,11 @@ let package = Package(
             dependencies: ["ReaderCore", "DiskImage"],
             linkerSettings: [.linkedFramework("Security")]
         ),
+        .target(
+            name: "Downloads",
+            dependencies: ["ReaderCore", "Extractor"],
+            linkerSettings: [.linkedLibrary("z")]
+        ),
         .target(name: "Installer", dependencies: ["DMGReader", "DiskImage", "Extractor", "Mounter", "Verifier"]),
         .target(name: "Onboarding"),
         .executableTarget(name: "DMGInspect", dependencies: ["DMGReader", "Extractor", "Verifier"]),
@@ -80,6 +87,7 @@ let package = Package(
         .testTarget(
             name: "InstallerTests",
             dependencies: ["Installer", "DMGReader", "DiskImage", "Extractor", "Mounter", "Verifier"]),
+        .testTarget(name: "DownloadsTests", dependencies: ["Downloads", "Extractor", "ReaderCore"]),
         .testTarget(name: "OnboardingTests", dependencies: ["Onboarding"]),
         // The app's pure logic (activation policy, layout rhythm), tested through
         // `@testable import` of the executable target.

@@ -93,6 +93,11 @@ public struct StagedApp: Sendable, Hashable {
     public let url: URL
     public let area: StagingArea
     public var name: String { url.lastPathComponent }
+
+    package init(url: URL, area: StagingArea) {
+        self.url = url
+        self.area = area
+    }
 }
 
 /// Writes an app out of a `FileSystem` into a staging folder, then moves it into place.
@@ -187,6 +192,26 @@ public enum Extractor {
         }
     }
 
+    /// Sets every item under and including `root` to the quarantine `value`, or removes
+    /// quarantine when it is nil, for items another tool unpacked into a staging area.
+    package static func setQuarantine(_ value: String?, under root: URL) throws {
+        let bytes = value.map { Array($0.utf8) }
+        try forEachItem(under: root.path) { path in
+            try withOwnerWrite(path) {
+                let result: Int32
+                if let bytes {
+                    result = bytes.withUnsafeBytes {
+                        setxattr(path, Quarantine.attributeName, $0.baseAddress, $0.count, 0, XATTR_NOFOLLOW)
+                    }
+                } else {
+                    result = removexattr(path, Quarantine.attributeName, XATTR_NOFOLLOW)
+                    if result != 0, errno == ENOATTR { return }
+                }
+                guard result == 0 else { throw ExtractorError.io(errno: errno, operation: "setxattr", path: path) }
+            }
+        }
+    }
+
     /// Moves a staged app into `destinationDirectory` and returns its final URL.
     ///
     /// When an item of the same name is there, the two are swapped in one step
@@ -273,7 +298,7 @@ public enum Extractor {
 
     /// Calls `body` with every path under and including `root`, parents first, never
     /// following symlinks.
-    static func forEachItem(under root: String, _ body: (String) throws -> Void) throws {
+    package static func forEachItem(under root: String, _ body: (String) throws -> Void) throws {
         try body(root)
         var info = stat()
         guard lstat(root, &info) == 0 else { throw ExtractorError.io(errno: errno, operation: "lstat", path: root) }
@@ -301,7 +326,7 @@ public enum Extractor {
 
     /// Deletes a tree even when it holds folders without owner write or search
     /// permission (apps ship read-only folders): fixes those, then retries.
-    static func removeTree(_ path: String) {
+    package static func removeTree(_ path: String) {
         if (try? FileManager.default.removeItem(atPath: path)) != nil { return }
         makeOwnerWritable(path)
         try? FileManager.default.removeItem(atPath: path)

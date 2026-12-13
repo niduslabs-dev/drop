@@ -94,21 +94,21 @@ struct StagePlan: Sendable {
 }
 
 /// How the staging volume decides that two names are the same file.
-struct NameRules: Sendable {
-    let caseSensitive: Bool
+package struct NameRules: Sendable {
+    package let caseSensitive: Bool
 
     /// The staging volume's rules, from `pathconf(_PC_CASE_SENSITIVE)` on a folder in it.
     /// When the volume won't say, it is taken as case-insensitive, which can only refuse
     /// more images, never overwrite a file. Every volume is treated as
     /// normalisation-insensitive: APFS (all variants since macOS 10.13) and HFS+ are, and
     /// an app holding both spellings of one name isn't worth the risk elsewhere.
-    static func ofVolume(at path: String) -> NameRules {
+    package static func ofVolume(at path: String) -> NameRules {
         NameRules(caseSensitive: pathconf(path, _PC_CASE_SENSITIVE) == 1)
     }
 
     /// The form two names share exactly when the volume treats them as one: NFD, and
     /// case-folded on a case-insensitive volume. Compared as bytes.
-    func key(_ name: String) -> [UInt8] {
+    package func key(_ name: String) -> [UInt8] {
         let folded = caseSensitive ? name : name.folding(options: [.caseInsensitive], locale: nil)
         return Array(folded.decomposedStringWithCanonicalMapping.utf8)
     }
