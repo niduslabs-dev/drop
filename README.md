@@ -4,10 +4,10 @@
 
   <h1>Drop: DMG Installer</h1>
 
-  <p><b>Install Mac apps straight from a <code>.dmg</code>, without mounting it.</b></p>
+  <p><b>Install Mac apps straight from a <code>.dmg</code> or <code>.zip</code>, without mounting or unzipping it.</b></p>
 
   <p>
-    When a disk image finishes downloading, Drop shows a small panel with the app, its version and who signed it.<br/>
+    When an app finishes downloading, Drop shows a small panel with the app, its version and who signed it.<br/>
     Click Install and the app is in Applications. No mounting, no dragging, no ejecting.
   </p>
 
@@ -49,14 +49,15 @@ Drop keeps macOS's own safety checks. Installed apps carry the same "downloaded 
 
 ### A new download
 
-- **Watches one folder:** Downloads, or another folder you choose. When a `.dmg` finishes, a small panel slides in at the top right with the app's icon, version and signer.
-- **One click:** Install puts the app in Applications. Not now leaves the disk image where it is, and Open disk image mounts it the usual way.
+- **Watches one folder:** Downloads, or another folder you choose. When an app arrives, a small panel slides in at the top right with its icon, version and signer.
+- **Disk images, zips and Safari:** a `.dmg`, a `.zip` with an app in it, or the app Safari unzipped for you. A zip without an app shows nothing.
+- **One click:** Install puts the app in Applications. Not now leaves the download where it is. Open disk image mounts a `.dmg` the usual way, and Show in Finder reveals a zip.
 - **Never in your way:** the panel never takes focus from what you're doing.
 
 ### A double-click
 
 - **Open disk images with Drop:** with this on, a `.dmg` you open in Finder gets Drop's install window instead of mounting.
-- **Open With:** Drop is always in a disk image's Open With menu, even with the switch off.
+- **Open With:** Drop is always in the Open With menu of disk images and zips. It never becomes the default for zips.
 
 <p align="center">
   <a href="docs/screenshots/window-light.png">
@@ -79,7 +80,7 @@ Drop keeps macOS's own safety checks. Installed apps carry the same "downloaded 
 
 - **Reads the disk image itself:** the UDIF container with every compression Apple's tools produce (zlib, bzip2, lzfse, lzma, ADC), GUID, Apple and MBR partition maps, and HFS+ and APFS.
 - **A hidden fallback:** images it can't read (encrypted, sparse, unusual formats) are mounted hidden and installed the same way.
-- **Licences and passwords:** Drop shows a disk image's licence before it installs, and asks for the password of an encrypted one.
+- **Licences and passwords:** Drop shows a disk image's licence before it installs, and asks for the password of an encrypted one. A locked zip is left to Finder.
 
 ### Safety
 
@@ -101,10 +102,10 @@ Drop keeps macOS's own safety checks. Installed apps carry the same "downloaded 
 
 | Setting | Default | What it does |
 |---|---|---|
-| Ask when a new disk image arrives | On | Shows the panel for each new `.dmg`. Off pauses watching. |
+| Ask when a new app arrives | On | Shows the panel for each new app. Off pauses watching. |
 | Folder | Downloads | The folder Drop watches. |
 | Install apps to | `/Applications` | Or Applications in your home folder. |
-| Move the disk image to the Trash | On | Once the app is installed. |
+| Move the download to the Trash | On | Once the app is installed. |
 | Open the app when it's installed | Off | Opens the app as the panel closes. |
 | Skip the "downloaded from the Internet" prompt | Off | Only for apps notarized by Apple. |
 | Open Drop at login | Off | Starts Drop when you log in. |
@@ -144,7 +145,7 @@ Drop is signed with a Developer ID and notarized by Apple, so it opens with no e
 
 Drop leaves a few small files behind. Remove them too for a clean slate:
 
-- `~/Library/Application Support/Drop` (the disk images it has already offered)
+- `~/Library/Application Support/Drop` (the downloads it has already offered)
 - `~/Library/Preferences/dev.niduslabs.drop.plist` (your settings)
 - `~/Library/Caches/dev.niduslabs.drop` (update downloads)
 
@@ -196,7 +197,7 @@ scripts/swift.sh run dmg-inspect path/to/App.dmg
 - **Signed and notarized:** every release is signed with a Developer ID and notarized by Apple, with the ticket stapled to the disk image.
 - **Built in public:** releases are built and published on [GitHub Releases](https://github.com/niduslabs-dev/drop/releases) by a workflow, never from a laptop.
 - **Signed updates:** Sparkle checks each update's EdDSA signature and the app's code signature before it installs.
-- **Untrusted input:** every disk image is treated as untrusted. Every read is bounds-checked, so a damaged image fails cleanly.
+- **Untrusted input:** every disk image and zip is treated as untrusted. Every read is bounds-checked, and unzipping can write only to Drop's own staging folder.
 
 Found a security issue? Email [support@niduslabs.dev](mailto:support@niduslabs.dev) rather than opening a public issue.
 

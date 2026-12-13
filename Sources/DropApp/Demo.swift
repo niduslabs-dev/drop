@@ -72,7 +72,7 @@
                 "window-update-flow", "window-update-flow-timeout", "self-newer", "self-same", "window-self-newer",
                 "window-self-same", "done-update", "size-lands", "window-size-lands", "roll-soak",
                 "row-downloading-roll", "notes", "notes-idle", "notes-empty", "close", "close-next",
-                "update-close", "update-close-install",
+                "update-close", "update-close-install", "multiple", "noapp",
             ] + rowStates.map { "row-\($0)" } + downloadStates.flatMap { [$0.name, "window-\($0.name)"] }
 
         /// Zip and Safari states (the zip-and-app board): what arrived, and the state it
@@ -83,6 +83,10 @@
             ("zip-two-apps", "Vaultr-Suite.zip", "two-apps"), ("zip-app-pkg", "Vaultr-2.0.zip", "app-pkg"),
             ("zip-locked", "Vaultr-Pro.zip", "locked"), ("safari-app", "Linea.app", "arriving"),
             ("safari-folder", "Linea-2.4.1", "arriving"), ("safari-done", "Linea.app", "done"),
+            ("safari-reading", "Linea.app", "reading"), ("safari-app-pkg", "Linea-2.4.1", "app-pkg"),
+            ("zip-unreadable", "Linea-2.4.1.zip", "unreadable"), ("zip-failed", "Linea-2.4.1.zip", "failed"),
+            ("safari-failed", "Linea.app", "failed"), ("zip-unwritable", "Linea-2.4.1.zip", "unwritable"),
+            ("safari-unwritable", "Linea.app", "unwritable"), ("zip-case", "Vaultr-2.0.zip", "case"),
         ]
 
         private static func download(_ name: String) -> Download {
@@ -710,6 +714,21 @@
                         ? .locked
                         : state == "app-pkg"
                             ? .appAndPackage : .multipleApps(names: ["Vaultr Sync.app", "Vaultr.app"]))
+            case "unreadable":
+                model.iconOverride = nil
+                model.state = .cannotInstall(.unreadable("damaged"))
+            case "failed":
+                model.iconOverride = nil
+                model.state = .failed(.other("stopped"))
+            case "unwritable":
+                model.iconOverride = nil
+                model.state = .failed(.extractor(.destinationNotWritable(path: "/Applications", errno: 13)))
+            case "multiple":
+                model.iconOverride = nil
+                model.state = .cannotInstall(.multipleApps(names: ["Vaultr Sync.app", "Vaultr.app"]))
+            case "noapp":
+                model.iconOverride = nil
+                model.state = .cannotInstall(.noApp)
             case "done":
                 model.state = .ready(linea)
                 model.state = .installed(URL(filePath: "/Applications/Linea.app"))

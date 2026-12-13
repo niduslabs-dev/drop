@@ -241,6 +241,47 @@ Background staging, superseded for the popup on 2026-11-26 (kept because `drop-i
 - Background QoS with 2 or 3 decode threads, throttled disk I/O (`setiopolicy_np` IOPOL_THROTTLE), bounded memory.
 - Round 2 tuning (`.claude/research/impact-bench.md`): utility decode (3 decoders), writes paced at 200 MB/s until Install, 8 MiB read-ahead, 32 MiB cache.
 
+## Zips and Safari downloads
+
+Decided 2026-12-14. Board: [zip and app](https://artifacts.niduslabs.dev/drop/boards/zip-and-app).
+
+**What counts**
+
+- A new `.zip` with an app or package at the top, or inside the one folder that wraps everything.
+- Safari's unzipped download: a new, quarantined `.app`, or a folder holding exactly one.
+- A zip with neither shows nothing, also through Open With.
+
+**One app installs, the rest don't**
+
+- Two apps, an app beside a package, or a password: "Can't install", with Show in Finder.
+- A package alone goes to Installer and stays unpacked until Installer quits.
+
+**Unzipping**
+
+- `ditto -x -k` into staging, so signatures kept in extended attributes survive.
+- The zip is untrusted. Names, links and layout are checked before, and what landed is compared after.
+- The one link allowed to point outside is an `Applications` shortcut beside the app. It is deleted.
+
+**`sandbox-exec` confines `ditto`**
+
+- It can write only inside staging, whatever the checks miss.
+- Fails closed: if `sandbox-exec` is missing or errors, the install fails. Nothing is unpacked without it.
+- Risk: Apple marks it deprecated. If it goes, zip installs stop; disk images and Safari downloads carry on.
+- Then: unzip in our own code, or in a sandboxed helper.
+
+**The download after install**
+
+- The switch now reads "Move the download to the Trash".
+- A Safari folder goes whole only when it holds just the app, else only the app.
+
+**Not the default for zips**
+
+- Drop is in Open With for `.zip`. Archive Utility stays the zip app.
+
+**Popup height**
+
+- As today's cards: it follows the text, so a one-line "Can't install" is 227 pt.
+
 ## v1 scope
 
 - Popup (found, installing, done).
