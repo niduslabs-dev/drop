@@ -2,41 +2,47 @@ import Foundation
 import Synchronization
 
 extension Extractor {
-    /// Removes staging areas an earlier run of this app left behind on
-    /// `destinationDirectory`'s volume (a crash, a quit mid-stage, a discard that never
-    /// finished), on its own utility-QoS thread, then calls `completion` with how many it
-    /// removed. Call it at launch; areas this process is still using are never touched.
+    /// Removes staging areas an earlier run of this app left behind (a crash, a quit
+    /// mid-stage, a discard that never finished), on its own utility-QoS thread, then calls
+    /// `completion` with how many it removed. Call it at launch; areas this process is still
+    /// using are never touched.
     ///
-    /// It looks in two places only, and removes only real folders owned by this user
-    /// whose names match what `makeStagingArea` and `discard` create, never following a
+    /// It looks only where `makeStagingArea` puts them, and removes only real folders owned
+    /// by this user whose names match what it and `discard` create, never following a
     /// symlink:
-    /// - this volume's item-replacement folder (`TemporaryItems`), inside the
-    ///   `NSIRD_<process name>_*` folders FileManager made for this app, which are
-    ///   removed too once empty;
+    /// - `root`, Drop's own staging folder;
     /// - `destinationDirectory` itself, for the hidden `.Drop Staging <uuid>.noindex`
-    ///   fallback.
+    ///   fallback;
+    /// - for a destination on another volume, that volume's `TemporaryItems`, inside the
+    ///   `NSIRD_<process name>_*` folders, which are removed too once empty. macOS may refuse
+    ///   to list it, and then nothing is found there.
     public static func sweepLeftovers(
         near destinationDirectory: URL, completion: (@Sendable (_ removed: Int) -> Void)? = nil
     ) {
         sweepLeftovers(
-            near: destinationDirectory, processName: ProcessInfo.processInfo.processName, completion: completion)
+            near: destinationDirectory, processName: ProcessInfo.processInfo.processName, root: stagingRoot,
+            completion: completion)
     }
 
-    /// `processName` picks whose `NSIRD_` folders are swept; tests pass their own.
+    /// `processName` picks whose `NSIRD_` folders are swept and `root` the staging folder;
+    /// tests pass their own.
     static func sweepLeftovers(
-        near destinationDirectory: URL, processName: String, completion: (@Sendable (Int) -> Void)?
+        near destinationDirectory: URL, processName: String, root: URL, completion: (@Sendable (Int) -> Void)?
     ) {
         let thread = Thread {
-            let removed = sweepNow(near: destinationDirectory, processName: processName)
+            let removed = sweepNow(near: destinationDirectory, processName: processName, root: root)
             completion?(removed)
         }
         thread.qualityOfService = .utility
         thread.start()
     }
 
-    /// The sweep itself, on the calling thread.
-    static func sweepNow(near destinationDirectory: URL, processName: String) -> Int {
-        var removed = 0
+    /// The sweep itself, on the calling thread. One runs at a time, so two destinations
+    /// sharing `root` don't count a leftover twice.
+    static func sweepNow(near destinationDirectory: URL, processName: String, root: URL) -> Int {
+        sweeping.lock()
+        defer { sweeping.unlock() }
+        var removed = removeLeftovers(in: root.path) { isAreaName($0) }
         if let temporaryItems = itemReplacementParent(for: destinationDirectory) {
             let prefix = itemReplacementPrefix + processName + "_"
             for name in listing(temporaryItems) where name.hasPrefix(prefix) {
@@ -55,6 +61,8 @@ extension Extractor {
         }
         return removed
     }
+
+    private static let sweeping = NSLock()
 
     /// The hidden fallback staging folder's name, before its `<uuid>.noindex`.
     static let fallbackPrefix = ".Drop Staging "

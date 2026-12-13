@@ -87,10 +87,10 @@ import Testing
         chmod(path + "/App.app/Contents", 0o555)
     }
 
-    private func sweep(_ destination: URL, processName: String) -> Int? {
+    private func sweep(_ destination: URL, processName: String, root: URL) -> Int? {
         let result = Mutex<Int?>(nil)
         let done = DispatchSemaphore(value: 0)
-        Extractor.sweepLeftovers(near: destination, processName: processName) { removed in
+        Extractor.sweepLeftovers(near: destination, processName: processName, root: root) { removed in
             result.withLock { $0 = removed }
             done.signal()
         }
@@ -98,35 +98,26 @@ import Testing
         return result.withLock { $0 }
     }
 
+    /// A name no other process has, so a sweep can't reach anyone else's `NSIRD_` folders.
+    private let process = "DropSweepTest" + UUID().uuidString.prefix(8)
+    private func uuid() -> String { UUID().uuidString }
+
     @Test func removesOnlyItsOwnLeftovers() throws {
         let destination = try scratchFolder("sweep")
+        let root = try scratchFolder("sweep-root")
         let outside = try scratchFolder("sweep-outside")
         FileManager.default.createFile(atPath: outside.path + "/keep", contents: Data([1]))
-        let fresh = try FileManager.default.url(
-            for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: destination, create: true)
-        rmdir(fresh.path)
-        let temporaryItems = fresh.deletingLastPathComponent().path
-        // A name no other process has, so the sweep can't reach anyone else's folders.
-        let process = "DropSweepTest" + UUID().uuidString.prefix(8)
-        let uuid = { UUID().uuidString }
 
-        let mixed = temporaryItems + "/NSIRD_\(process)_mixed"
-        try fakeArea(mixed + "/\(uuid()).noindex")
-        try fakeArea(mixed + "/.discarded-\(uuid()).noindex")
-        try mkdirs(mixed + "/notes.noindex")
-        try mkdirs(mixed + "/\(uuid().lowercased()).noindex")
-        let onlyArea = temporaryItems + "/NSIRD_\(process)_only"
-        try fakeArea(onlyArea + "/\(uuid()).noindex")
-        let linked = temporaryItems + "/NSIRD_\(process)_link"
-        try mkdirs(linked)
-        let linkedArea = linked + "/\(uuid()).noindex"
+        let staging = root.path
+        try fakeArea(staging + "/\(uuid()).noindex")
+        try fakeArea(staging + "/.discarded-\(uuid()).noindex")
+        let liveArea = try Extractor.makeStagingArea(for: destination, root: root)
+        #expect(liveArea.url.deletingLastPathComponent().path == staging, "staged outside Drop's folder")
+        defer { Extractor.discard(liveArea) }
+        let others = [staging + "/notes.noindex", staging + "/\(uuid().lowercased()).noindex"]
+        for path in others { try mkdirs(path) }
+        let linkedArea = staging + "/\(uuid()).noindex"
         try #require(symlink(outside.path, linkedArea) == 0)
-        let otherApp = temporaryItems + "/NSIRD_Other\(process)_x"
-        let otherArea = otherApp + "/\(uuid()).noindex"
-        try mkdirs(otherArea)
-        defer {
-            for folder in [mixed, onlyArea, linked, otherApp] { Extractor.removeTree(folder) }
-        }
 
         let dest = destination.path
         try fakeArea(dest + "/.Drop Staging \(uuid()).noindex")
@@ -142,13 +133,11 @@ import Testing
         let linkedFallback = dest + "/.Drop Staging \(uuid()).noindex"
         try #require(symlink(outside.path, linkedFallback) == 0)
 
-        #expect(sweep(destination, processName: process) == 5)
+        #expect(sweep(destination, processName: process, root: root) == 4)
 
-        let mixedLeft = try FileManager.default.contentsOfDirectory(atPath: mixed)
-        #expect(mixedLeft.count == 2 && mixedLeft.contains("notes.noindex"), "\(mixedLeft)")
-        #expect(!exists(URL(fileURLWithPath: onlyArea)), "empty NSIRD folder left behind")
-        #expect(exists(URL(fileURLWithPath: linkedArea)), "a symlink with an area's name was removed")
-        #expect(exists(URL(fileURLWithPath: otherArea)), "another process's folder was swept")
+        let stagingLeft = Set(try FileManager.default.contentsOfDirectory(atPath: staging))
+        let expected = others + [linkedArea, liveArea.url.path]
+        #expect(stagingLeft == Set(expected.map { ($0 as NSString).lastPathComponent }))
         #expect(exists(URL(fileURLWithPath: live)), "a live area was swept")
         #expect(exists(URL(fileURLWithPath: linkedFallback)))
         for path in kept { #expect(exists(URL(fileURLWithPath: path)), "\(path) removed") }
@@ -157,22 +146,58 @@ import Testing
         #expect(destLeft.count == kept.count + 2, "\(destLeft)")
     }
 
-    @Test func installAndDiscardLeaveNoItemReplacementFolder() throws {
-        let destination = try scratchFolder("nsird")
+    /// The `NSIRD_` folders are for other volumes. A real Mac refuses to list the boot
+    /// volume's, so this runs where it can (CI).
+    @Test(.enabled(if: temporaryItemsIsListable))
+    func removesLeftoversFromTemporaryItems() throws {
+        let destination = try scratchFolder("sweep-items")
+        let temporaryItems = try #require(temporaryItemsFolder(for: destination))
+        let mixed = temporaryItems + "/NSIRD_\(process)_mixed"
+        try fakeArea(mixed + "/\(uuid()).noindex")
+        try mkdirs(mixed + "/notes.noindex")
+        let onlyArea = temporaryItems + "/NSIRD_\(process)_only"
+        try fakeArea(onlyArea + "/\(uuid()).noindex")
+        let otherApp = temporaryItems + "/NSIRD_Other\(process)_x"
+        let otherArea = otherApp + "/\(uuid()).noindex"
+        try mkdirs(otherArea)
+        defer {
+            for folder in [mixed, onlyArea, otherApp] { Extractor.removeTree(folder) }
+        }
+
+        #expect(sweep(destination, processName: process, root: try scratchFolder("sweep-empty")) == 2)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: mixed) == ["notes.noindex"])
+        #expect(!exists(URL(fileURLWithPath: onlyArea)), "empty NSIRD folder left behind")
+        #expect(exists(URL(fileURLWithPath: otherArea)), "another process's folder was swept")
+    }
+
+    @Test func installAndDiscardLeaveNothingStaged() throws {
+        let destination = try scratchFolder("staged")
+        let root = try scratchFolder("staged-root")
         let builder = FakeBuilder()
         builder.file("x", contents: [1])
-        let area = try Extractor.makeStagingArea(for: destination)
-        let parent = area.url.deletingLastPathComponent()
+        let area = try Extractor.makeStagingArea(for: destination, root: root)
         let staged = try Extractor.stage(app: builder.app, from: builder.build(), into: area)
         _ = try Extractor.install(staged, into: destination) { _ in }
-        if parent.lastPathComponent.hasPrefix("NSIRD_") { #expect(!exists(parent)) }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == [])
 
-        let second = try Extractor.makeStagingArea(for: destination)
-        let secondParent = second.url.deletingLastPathComponent()
-        discardAndWait(second)
-        if secondParent.lastPathComponent.hasPrefix("NSIRD_") { #expect(!exists(secondParent)) }
+        discardAndWait(try Extractor.makeStagingArea(for: destination, root: root))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == [])
     }
 }
+
+private func temporaryItemsFolder(for directory: URL) -> String? {
+    guard
+        let fresh = try? FileManager.default.url(
+            for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: directory, create: true)
+    else { return nil }
+    rmdir(fresh.path)
+    return fresh.deletingLastPathComponent().path
+}
+
+private let temporaryItemsIsListable: Bool = {
+    guard let folder = temporaryItemsFolder(for: FileManager.default.temporaryDirectory) else { return false }
+    return (try? FileManager.default.contentsOfDirectory(atPath: folder)) != nil
+}()
 
 // MARK: - Gentle background writes
 

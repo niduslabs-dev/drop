@@ -110,7 +110,7 @@ import Testing
         #expect(try await reason(["A.app/x", "B.pkg"]) == .cannotInstall(.appAndPackage))
         #expect(try await reason(["A.app/x"], password: true) == .cannotInstall(.locked))
         #expect(try await reason(["W/B.pkg"]) == .cannotInstall(.packageOnly(names: ["B.pkg"])))
-        #expect(try await reason(["notes.txt"]) == .cancelled)
+        #expect(try await reason(["notes.txt"]) == .cannotInstall(.noApp))
         #expect(scratch.installed() == [])
     }
 

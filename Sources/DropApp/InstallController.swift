@@ -89,8 +89,10 @@ final class InstallController {
     func enqueue(_ url: URL, origin: PanelModel.Origin) {
         let url = url.standardizedFileURL
         guard url.pathExtension.lowercased() == "zip" else { return enqueue(.diskImage(url), origin: origin) }
-        // A zip with no app or package shows nothing at all, so its table of contents is
-        // read before there is a panel.
+        // An opened zip always gets a panel, which says so when there is no app.
+        guard case .watched = origin else { return enqueue(.zip(url), origin: origin) }
+        // A watched one with no app or package shows nothing at all, so its table of
+        // contents is read before there is a panel.
         Task {
             let contents = await Task.detached(priority: .userInitiated) {
                 (try? ZipArchive(url: url)).map(ZipContents.of) ?? .nothing

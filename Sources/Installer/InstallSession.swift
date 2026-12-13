@@ -545,7 +545,7 @@ public actor InstallSession {
             timings.opened = elapsed()
             guard !stopFlag.isSet else { return finishCancelled() }
             switch ZipContents.of(archive) {
-            case .nothing: return finishCancelled()
+            case .nothing: state = .cannotInstall(.noApp)
             case .cannotInstall(.locked): state = .cannotInstall(.locked)
             case .cannotInstall(.appAndPackage): state = .cannotInstall(.appAndPackage)
             case .cannotInstall(.multipleApps(let names)): state = .cannotInstall(.multipleApps(names: names))

@@ -542,6 +542,9 @@ struct FallbackBoard: View {
                 "This zip is locked with a password.",
                 "Drop can't open locked zips. Unzip it in Finder to type the password.")
         case .cannotInstall(.noApp):
+            if case .zip = model.download {
+                return opening("No app in this zip.", "Unzip it in Finder to see what's inside.")
+            }
             return opening("There's no app in this \(noun).", "Open it to see what's inside.")
         case .cannotInstall(.licenceNotShown):
             return opening(

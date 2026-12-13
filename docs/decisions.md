@@ -249,7 +249,7 @@ Decided 2026-12-14. Board: [zip and app](https://artifacts.niduslabs.dev/drop/bo
 
 - A new `.zip` with an app or package at the top, or inside the one folder that wraps everything.
 - Safari's unzipped download: a new, quarantined `.app`, or a folder holding exactly one.
-- A zip with neither shows nothing, also through Open With.
+- A watched zip with neither shows nothing.
 
 **One app installs, the rest don't**
 
@@ -268,6 +268,16 @@ Decided 2026-12-14. Board: [zip and app](https://artifacts.niduslabs.dev/drop/bo
 - Fails closed: if `sandbox-exec` is missing or errors, the install fails. Nothing is unpacked without it.
 - Risk: Apple marks it deprecated. If it goes, zip installs stop; disk images and Safari downloads carry on.
 - Then: unzip in our own code, or in a sandboxed helper.
+
+**Staging** (2026-12-14)
+
+- In `~/Library/Caches/<bundle ID>/Staging`, so a launch can clear what a crash left.
+- The temporary folder used before can't be listed on a real Mac, so leftovers stayed until macOS cleared them.
+- Other volumes keep their own temporary folder, as before.
+
+**Opened zip with no app**
+
+- "No app in this zip" with Show in Finder. A watched one stays silent.
 
 **The download after install**
 

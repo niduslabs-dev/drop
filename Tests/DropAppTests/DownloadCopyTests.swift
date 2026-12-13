@@ -46,6 +46,9 @@ import Testing
         let package = FallbackBoard(model: model(Self.zip, .cannotInstall(.packageOnly(names: ["V.pkg"])))).copy
         #expect(package.subtitle == "This zip has an installer package.")
         #expect(package.primary == .openInstaller)
+        let nothing = FallbackBoard(model: model(Self.zip, .cannotInstall(.noApp))).copy
+        #expect(nothing.subtitle == "No app in this zip.")
+        #expect(nothing.primaryTitle == "Show in Finder")
         let folder = FallbackBoard(model: model(Self.safari, .cannotInstall(.appAndPackage))).copy
         #expect(folder.subtitle == "This folder has an app and an installer package.")
         #expect(folder.detail == "Drop can't tell which one you want. Open it in Finder to choose.")

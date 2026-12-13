@@ -78,12 +78,13 @@ public struct StageProgress: Sendable, Equatable {
 /// A private folder on the destination's volume that `stage` writes into, so installing
 /// is a rename, never a copy.
 ///
-/// Layout: `<parent>/<uuid>.noindex/Name.app`. `<parent>` is FileManager's
-/// `.itemReplacementDirectory` for the destination (on the boot volume, under the user's
-/// temporary items; on another volume, that volume's `.TemporaryItems`). FileManager makes
-/// a new `NSIRD_<process>_<random>` folder there on every call, so each area has its own,
-/// removed again on install and discard. `.noindex` keeps Spotlight away from the
-/// half-written tree. `Extractor.sweepLeftovers` cleans up after a crash.
+/// Layout: `<parent>/<uuid>.noindex/Name.app`. On the volume holding Drop's caches,
+/// `<parent>` is `Extractor.stagingRoot`, which Drop can list, so a later launch can clear
+/// what a crash left. On another volume it is FileManager's `.itemReplacementDirectory`
+/// (that volume's `.TemporaryItems`; FileManager makes a new `NSIRD_<app>_<random>` folder
+/// there on every call, removed again on install and discard), else a hidden folder in the
+/// destination. `.noindex` keeps Spotlight away from the half-written tree.
+/// `Extractor.sweepLeftovers` cleans up after a crash.
 public struct StagingArea: Sendable, Hashable {
     public let url: URL
 
@@ -116,16 +117,33 @@ public enum Extractor {
     /// disk impact (`impact-bench.md`, round 2). Real foreground I/O is far lighter.
     public static let defaultBackgroundWriteRate: Int? = 200_000_000
 
+    /// `~/Library/Caches/<bundle ID>/Staging`. Per bundle ID, so a debug copy never
+    /// removes a release copy's staging.
+    public static var stagingRoot: URL {
+        let caches =
+            FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Caches")
+        return caches.appending(
+            path: Bundle.main.bundleIdentifier ?? ProcessInfo.processInfo.processName, directoryHint: .isDirectory
+        ).appending(path: "Staging", directoryHint: .isDirectory)
+    }
+
     /// Makes a fresh staging area on `destinationDirectory`'s volume.
     ///
     /// Throws `ExtractorError.destinationNotWritable` when the destination is missing,
     /// not a folder or not writable, before any work is done.
-    public static func makeStagingArea(for destinationDirectory: URL) throws -> StagingArea {
+    public static func makeStagingArea(
+        for destinationDirectory: URL, root: URL = stagingRoot
+    ) throws -> StagingArea {
         try checkWritable(destinationDirectory)
         let destinationDevice = try deviceID(of: destinationDirectory.path)
         let name = UUID().uuidString + ".noindex"
         var url: URL
-        if let parent = try? FileManager.default.url(
+        if (try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)) != nil,
+            (try? deviceID(of: root.path)) == destinationDevice
+        {
+            url = root.appendingPathComponent(name, isDirectory: true)
+        } else if let parent = try? FileManager.default.url(
             for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: destinationDirectory, create: true),
             (try? deviceID(of: parent.path)) == destinationDevice
         {

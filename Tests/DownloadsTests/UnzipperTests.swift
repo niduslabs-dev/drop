@@ -247,7 +247,9 @@ import Testing
         let (folder, packages) = try staging.unpack(try zip([.file("Tiny.pkg")], in: scratch), options: options)
         #expect(packages.map(\.lastPathComponent) == ["Tiny.pkg"])
         // Outside the staging areas' names, so the launch sweep can't match it.
-        _ = Extractor.sweepNow(near: staging.root, processName: ProcessInfo.processInfo.processName)
+        _ = Extractor.sweepNow(
+            near: staging.root, processName: ProcessInfo.processInfo.processName,
+            root: try scratch.folder("Staging"))
         staging.sweep(installerIsRunning: true)
         #expect(FileManager.default.fileExists(atPath: packages[0].path))
         staging.sweep(installerIsRunning: false)

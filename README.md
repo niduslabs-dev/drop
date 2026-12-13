@@ -50,7 +50,7 @@ Drop keeps macOS's own safety checks. Installed apps carry the same "downloaded 
 ### A new download
 
 - **Watches one folder:** Downloads, or another folder you choose. When an app arrives, a small panel slides in at the top right with its icon, version and signer.
-- **Disk images, zips and Safari:** a `.dmg`, a `.zip` with an app in it, or the app Safari unzipped for you. A zip without an app shows nothing.
+- **Disk images, zips and Safari:** a `.dmg`, a `.zip` with an app in it, or the app Safari unzipped for you. A downloaded zip without an app shows nothing.
 - **One click:** Install puts the app in Applications. Not now leaves the download where it is. Open disk image mounts a `.dmg` the usual way, and Show in Finder reveals a zip.
 - **Never in your way:** the panel never takes focus from what you're doing.
 
