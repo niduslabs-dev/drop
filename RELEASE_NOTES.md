@@ -5,6 +5,14 @@ GitHub release and the update feed. The first three show in Drop's update popup,
 line shows in What's new in Settings, which bundles this file. Keep them short, one change per
 line, with no full stop at the end.
 
+## 1.0.13
+
+- Zip installs can be faster with a new switch in Settings, Experimental. It's off by default
+- What's new is now a page in Settings
+- Removing a download stops its install
+- Quitting Drop stops any unpacking
+- Opens more zips, such as ones with very big files or made by piping into zip
+
 ## 1.0.12
 
 - Installs apps from zip downloads

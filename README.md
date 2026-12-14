@@ -70,7 +70,7 @@ Drop keeps macOS's own safety checks. Installed apps carry the same "downloaded 
   <a href="docs/screenshots/settings-light.png">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-dark.png">
-      <img src="docs/screenshots/settings-light.png" width="342" alt="Drop's Settings, with the Watching, Installing, General and Drop groups.">
+      <img src="docs/screenshots/settings-light.png" width="342" alt="Drop's Settings, with the Watching, Installing, General and Experimental groups.">
     </picture>
   </a>
 </p>
