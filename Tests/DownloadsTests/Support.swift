@@ -69,6 +69,8 @@ struct ZipBuilder {
         /// The name in the local header, when it differs from the table of contents.
         var localName: String?
         var deflate = false
+        /// The system the zip says made the item: Unix.
+        var host = 3
         /// Written to the file but left out of the table of contents.
         var unlisted = false
 
@@ -111,7 +113,7 @@ struct ZipBuilder {
             count += 1
             let name = Array(item.name.utf8)
             le32(0x0201_4B50, &directory)
-            for value in [3 << 8 | 20, 20, Int(item.flags), method, 0, 0] { le16(value, &directory) }
+            for value in [item.host << 8 | 20, 20, Int(item.flags), method, 0, 0] { le16(value, &directory) }
             for value in [checksum, stored.count, size] { le32(value, &directory) }
             for value in [name.count, 0, 0, 0, 0] { le16(value, &directory) }
             le32(Int(item.mode) << 16, &directory)

@@ -108,7 +108,6 @@ package enum ParallelUnzip {
             }
             guard entry.kind != .other else { throw ReaderError.corrupt("unsafe entry \(entry.path)") }
             guard !entry.isEncrypted else { throw unsupported("encrypted") }
-            guard !entry.hasForeignMode else { throw unsupported("a mode from another system: \(entry.path)") }
             guard entry.method == ZipArchive.Method.stored || entry.method == ZipArchive.Method.deflated else {
                 throw unsupported("compression method \(entry.method)")
             }

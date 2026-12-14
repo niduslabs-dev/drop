@@ -14,8 +14,6 @@ public struct ZipEntry: Sendable, Hashable {
     let crc: UInt32
     /// Whether the recorded mode says what kind of item it is; without that `ditto` ignores it.
     let hasUnixType: Bool
-    /// A mode recorded by a system whose modes aren't read here; `ditto` reads it anyway.
-    let hasForeignMode: Bool
     let compressedSize: UInt64
     let method: UInt16
     let flags: UInt16
@@ -134,8 +132,11 @@ public struct ZipArchive: Sendable {
             guard let path = String(validating: name, as: UTF8.self), !path.isEmpty, !name.contains(0) else {
                 throw ReaderError.corrupt("an entry's name can't be read")
             }
-            let unix =
-                host == Self.unixHost || host == Self.darwinHost ? UInt16(truncatingIfNeeded: attributes >> 16) : 0
+            // As `ditto`, a mode that says what the item is counts whatever system wrote it,
+            // so a link is never taken for a file.
+            let recorded = UInt16(truncatingIfNeeded: attributes >> 16)
+            let fromUnix = host == Self.unixHost || host == Self.darwinHost
+            let unix = fromUnix || mode_t(recorded) & S_IFMT != 0 ? recorded : 0
             let kind: Entry.Kind
             switch mode_t(unix) & S_IFMT {
             case S_IFLNK: kind = .symlink
@@ -153,7 +154,6 @@ public struct ZipArchive: Sendable {
                     path: path, kind: kind, mode: mode, size: kind == .directory ? 0 : size,
                     isEncrypted: flags & Flag.encrypted != 0, crc: crc,
                     hasUnixType: mode_t(unix) & S_IFMT != 0,
-                    hasForeignMode: unix == 0 && mode_t(truncatingIfNeeded: attributes >> 16) & S_IFMT != 0,
                     compressedSize: compressed, method: method,
                     flags: flags, headerOffset: headerOffset))
         }

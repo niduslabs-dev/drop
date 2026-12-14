@@ -3,6 +3,7 @@ import ReaderCore
 import Testing
 
 @testable import Downloads
+@testable import Extractor
 
 @Suite struct ZipArchiveTests {
     /// Input piped into `zip` gets a zip64 record although every field would fit without
@@ -30,5 +31,20 @@ import Testing
         bytes[bytes.count - 12] = 2
         try Data(bytes).write(to: url)
         #expect(throws: ReaderError.self) { try ZipArchive(url: url) }
+    }
+
+    /// `ditto` makes a link from a mode saying so whatever system the zip names, so Drop
+    /// reads it as one and checks where it points.
+    @Test(arguments: [0, 10]) func aLinkFromAnotherSystemIsStillALink(host: Int) throws {
+        let scratch = try Scratch("foreign-link")
+        defer { scratch.remove() }
+        var link = ZipBuilder.Item.link("A.app/out", "../..")
+        link.host = host
+        let url = try zip([.file("A.app/f"), link], in: scratch)
+        let archive = try ZipArchive(url: url)
+        #expect(archive.entries.map(\.kind) == [.file, .symlink])
+        #expect(throws: ReaderError.self) {
+            try Unzipper.validate(archive, rules: NameRules.ofVolume(at: scratch.root.path))
+        }
     }
 }
