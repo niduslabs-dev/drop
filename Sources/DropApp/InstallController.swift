@@ -167,7 +167,8 @@ final class InstallController {
             // Ready on arrival: stage at full speed while the panel is up, so the full check
             // usually ends before Install; Low Power Mode and heat still wait.
             fullSpeedWhenUnconstrained: true,
-            notarizationLookupTimeout: Theme.Timing.notarizationLateAnswer)
+            notarizationLookupTimeout: Theme.Timing.notarizationLateAnswer,
+            fasterZipInstalls: preferences.fasterZipInstalls)
         let session = InstallSession(download: model.download, options: options)
         self.session = session
         updatesTask = Task { [weak self] in
@@ -511,12 +512,14 @@ final class InstallController {
     /// zip that won't unpack is shown in Finder instead.
     private func openInstaller(_ name: String, unzippedFrom zip: URL) async {
         let packages = packages
+        let parallel = preferences.fasterZipInstalls
         let unpacking = Task.detached(priority: .userInitiated) {
             Result {
                 try packages.unpack(
                     zip,
                     options: UnzipOptions(
-                        quarantine: try Quarantine.read(at: zip), isCancelled: { Task.isCancelled }))
+                        quarantine: try Quarantine.read(at: zip), parallel: parallel,
+                        isCancelled: { Task.isCancelled }))
             }
         }
         packageUnpack = unpacking

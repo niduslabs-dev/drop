@@ -37,15 +37,16 @@ public struct UnzipOptions: Sendable {
     /// it elsewhere.
     package var sandboxTool = Unzipper.sandboxExec
     /// The parallel unpacker tried before `ditto`; nil uses `ditto` alone.
-    package var unpacker = Unzipper.bundledUnpacker
+    package var unpacker: URL?
 
     public init(
-        quarantine: String?, isCancelled: @escaping @Sendable () -> Bool = { false },
+        quarantine: String?, parallel: Bool = false, isCancelled: @escaping @Sendable () -> Bool = { false },
         availableSpace: @escaping @Sendable (URL) -> UInt64? = Unzipper.freeSpace,
         progress: (@Sendable (_ bytesDone: UInt64) -> Void)? = nil
     ) {
         self.progress = progress
         self.quarantine = quarantine
+        unpacker = parallel ? Unzipper.bundledUnpacker : nil
         self.isCancelled = isCancelled
         self.availableSpace = availableSpace
     }
@@ -57,8 +58,8 @@ public struct UnzipOptions: Sendable {
 /// - names, symlinks and the file's layout are checked before anything is unpacked;
 /// - the one link allowed to point outside is an `Applications` shortcut beside the app,
 ///   which is deleted once unpacked;
-/// - the bundled `zip-unpack` (`ParallelUnzip`) unpacks it, and `ditto` does where that
-///   leaves the zip to it or fails;
+/// - `ditto` unpacks it. When asked (`UnzipOptions`), the bundled `zip-unpack`
+///   (`ParallelUnzip`) goes first and `ditto` does where that leaves the zip to it or fails;
 /// - both run under a sandbox that only lets them write inside the area. There is no
 ///   unsandboxed way through: if `sandbox-exec` is missing or fails, the unpack fails;
 /// - what landed on disk is compared with the table of contents.
@@ -77,7 +78,7 @@ public enum Unzipper {
     /// Says which of the two unpacked each zip.
     private static let log = Logger(subsystem: "dev.niduslabs.drop", category: "unzip")
     /// The unpacker in the app's bundle; nil outside one that carries it.
-    static var bundledUnpacker: URL? { Bundle.main.url(forAuxiliaryExecutable: unpackerName) }
+    package static var bundledUnpacker: URL? { Bundle.main.url(forAuxiliaryExecutable: unpackerName) }
     package static let sandboxExec = "/usr/bin/sandbox-exec"
     private static let sandboxProfile = """
         (version 1)
@@ -222,7 +223,7 @@ public enum Unzipper {
 
     // MARK: - Unpacking
 
-    /// Fills the empty `folder` from `zip`: with the unpacker, else with `ditto -x -k`.
+    /// Fills the empty `folder` from `zip`: with the unpacker if there is one, else with `ditto -x -k`.
     /// Whatever the unpacker leaves behind when it doesn't succeed is removed first.
     static func extract(_ zip: URL, into folder: URL, options: UnzipOptions) throws {
         var run = ToolRun(folder: folder, options: options, deadline: Date(timeIntervalSinceNow: timeout))
@@ -247,6 +248,7 @@ public enum Unzipper {
         let resolved = try resolve(folder)
         let status = try run.status(of: ditto, ["-x", "-k", zip.path, resolved], in: resolved)
         guard status == 0 else { throw UnzipError.unpackFailed(status: status) }
+        log.notice("unpacked with ditto")
     }
 
     private static func resolve(_ folder: URL) throws -> String {

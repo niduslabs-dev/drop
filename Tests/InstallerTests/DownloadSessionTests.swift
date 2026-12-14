@@ -142,6 +142,30 @@ import Testing
         #expect(scratch.installed() == [])
     }
 
+    /// Off, `ditto` alone runs. On, the unpacker goes first; this one fails, so `ditto` follows.
+    @Test(arguments: [false, true]) func unzipsWithTheUnpackerOnlyWhenAsked(faster: Bool) async throws {
+        let scratch = try Scratch("zip-unpacker")
+        defer { scratch.remove() }
+        try app(at: scratch.root.appending(path: "src/Tiny.app"))
+        let archive = scratch.root.appending(path: "Tiny.zip")
+        try zip(scratch.root.appending(path: "src"), to: archive)
+        try setQuarantine(archive)
+        let tools = scratch.root.appending(path: "tools")
+        let sandbox = scratch.root.appending(path: "sandbox")
+        // The fifth argument is the tool `sandbox-exec` is asked to run.
+        try "#!/bin/sh\necho \"$5\" >>'\(tools.path)'\nexec /usr/bin/sandbox-exec \"$@\"\n"
+            .write(to: sandbox, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: sandbox.path)
+        var options = scratch.options()
+        options.fasterZipInstalls = faster
+        options.unpacker = URL(filePath: "/usr/bin/false")
+        options.unzipSandbox = sandbox.path
+        let session = InstallSession(download: .zip(archive), options: options)
+        try expectInstalled(await finalState(of: session), in: scratch)
+        let ran = try String(contentsOf: tools, encoding: .utf8).split(separator: "\n").map(String.init)
+        #expect(ran == (faster ? ["/usr/bin/false", "/usr/bin/ditto"] : ["/usr/bin/ditto"]))
+    }
+
     @Test func cancellingAZipLeavesNothing() async throws {
         let scratch = try Scratch("zip-cancel")
         defer { scratch.remove() }

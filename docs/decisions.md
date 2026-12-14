@@ -100,7 +100,7 @@ Hidden mount details:
 
 **No recent-installs list** (2026-11-17)
 
-- Settings has Watching, Installing, General and Drop only.
+- Settings has Watching, Installing, General, Experimental and Drop only.
 - The handled-DMG list stays. It stops repeat prompts.
 
 **No "Update on Quit"** (2026-11-17)
@@ -258,7 +258,7 @@ Decided 2026-12-14. Board: [zip and app](https://artifacts.niduslabs.dev/drop/bo
 
 **Unzipping**
 
-- Into staging with Drop's own unpacker, else `ditto -x -k`. Both keep the signatures held in extended attributes.
+- Into staging with `ditto -x -k`, or with Drop's own unpacker first when "Faster zip installs" is on. Both keep the signatures held in extended attributes.
 - The zip is untrusted. Names, links and layout are checked before, and what landed is compared after.
 - The one link allowed to point outside is an `Applications` shortcut beside the app. It is deleted.
 
@@ -279,6 +279,7 @@ Decided 2026-12-14. Board: [zip and app](https://artifacts.niduslabs.dev/drop/bo
 - A case it can't match is refused before anything is written: other compression, encryption, access control lists, odd metadata or listing order, headers that disagree.
 - Any other failure empties the folder and runs `ditto`. A damaged zip ends as it did before.
 - Cancel, a full disk and the time limit don't retry.
+- Off by default, behind Settings' Experimental switch "Faster zip installs" (Jatin, 2026-12-14). Off is `ditto` alone, as in 1.0.12.
 - A future macOS can change `ditto`; the unpacker won't follow by itself.
 
 **Zips `ditto` reads** (2026-12-14)

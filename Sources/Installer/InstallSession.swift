@@ -47,6 +47,9 @@ public struct InstallOptions: Sendable {
     /// check usually ends before the user reaches Install (decided 2026-11-26). Off by
     /// default, so the impact benchmark and the gentle-staging tests keep the background path.
     public var fullSpeedWhenUnconstrained: Bool
+    /// The "Faster zip installs" setting: unzip with the parallel unpacker, with `ditto` behind
+    /// it. Off unzips with `ditto` alone.
+    public var fasterZipInstalls: Bool
     /// Whether the Mac has a network path, before asking Apple's ticket service.
     public var network: NetworkPath
     /// How long a notarization lookup may take before it counts as no answer. The panel
@@ -72,6 +75,8 @@ public struct InstallOptions: Sendable {
     var forceMountFallback = false
     /// What confines unzipping (`UnzipOptions.sandboxTool`). Tests replace it.
     var unzipSandbox = Unzipper.sandboxExec
+    /// The parallel unpacker `fasterZipInstalls` uses. Tests replace it.
+    var unpacker = Unzipper.bundledUnpacker
     /// How Safari's app is cloned. Tests replace it.
     var clone = Extractor.cloneFile
     /// The signature check. Tests replace it to hold a check open; the app never does.
@@ -97,8 +102,9 @@ public struct InstallOptions: Sendable {
         conditions: StagingConditions = .system, uncachedBackgroundWrites: Bool = false,
         backgroundWriteRate: Int? = Extractor.defaultBackgroundWriteRate, reissuesVerificationOnBoost: Bool = true,
         fullSpeedWhenUnconstrained: Bool = false, network: NetworkPath = .system,
-        notarizationLookupTimeout: Duration
+        notarizationLookupTimeout: Duration, fasterZipInstalls: Bool = false
     ) {
+        self.fasterZipInstalls = fasterZipInstalls
         self.fullSpeedWhenUnconstrained = fullSpeedWhenUnconstrained
         self.network = network
         self.notarizationLookupTimeout = notarizationLookupTimeout
@@ -615,6 +621,7 @@ public actor InstallSession {
         let total = summary?.size ?? 0
         let name = app.name
         let sandbox = options.unzipSandbox
+        let unpacker = options.fasterZipInstalls ? options.unpacker : nil
         return try await Self.onThread(qos: .userInitiated) {
             var options = UnzipOptions(
                 quarantine: quarantine, isCancelled: { stop.isSet },
@@ -624,6 +631,7 @@ public actor InstallSession {
                     Task { await self.progressed(progress) }
                 })
             options.sandboxTool = sandbox
+            options.unpacker = unpacker
             guard case .app(let staged) = try Unzipper.unpack(zip, into: area, options: options), staged.name == name
             else { throw ReaderError.corrupt("the zip changed while it was read") }
             return staged

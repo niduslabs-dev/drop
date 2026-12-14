@@ -111,6 +111,11 @@ struct SettingsView: View {
                         title: "Open disk images with Drop", caption: "Double-click a .dmg to get the install window.",
                         isOn: handlerBinding)
                 }
+                group("Experimental") {
+                    SwitchRow(
+                        title: "Faster zip installs", caption: "Uses Drop's own unzipper.",
+                        isOn: $preferences.fasterZipInstalls)
+                }
                 group("Drop") {
                     // The line reads the clock: "checked just now" turns into the time after a
                     // minute without another update event.

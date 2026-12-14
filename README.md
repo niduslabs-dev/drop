@@ -110,6 +110,7 @@ Drop keeps macOS's own safety checks. Installed apps carry the same "downloaded 
 | Skip the "downloaded from the Internet" prompt | Off | Only for apps notarized by Apple. |
 | Open Drop at login | Off | Starts Drop when you log in. |
 | Open disk images with Drop | Off | Double-click a `.dmg` to get the install window. |
+| Faster zip installs | Off | Experimental. Unzips with Drop's own unzipper. |
 | Install updates automatically | On | Downloads in the background and installs when Drop quits. |
 
 ---
