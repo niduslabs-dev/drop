@@ -335,6 +335,16 @@ public actor InstallSession {
     /// The popup's Not now: the same as `cancel()`.
     public func notNow() async { await cancel() }
 
+    /// The download went away: stops as `cancel()` does, without waiting for the cleanup.
+    /// False, changing nothing, once the app is being moved into place.
+    public func withdraw() -> Bool {
+        guard !moving else { return false }
+        // Set before returning, so an install already asked for can't reach the move.
+        stopFlag.set()
+        Task { await cancel() }
+        return true
+    }
+
     /// Installs into `url` instead, without starting over: the licence is never asked again
     /// and the image isn't read again.
     ///

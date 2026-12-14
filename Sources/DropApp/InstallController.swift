@@ -30,6 +30,8 @@ final class InstallController {
     /// Where a zip's package waits for Installer, and the folders handed to it.
     private let packages = PackageStaging()
     private var installerFolders: [URL] = []
+    /// A zip's package being unpacked for Installer; cancelled when its panel goes.
+    private var packageUnpack: Task<Result<(folder: URL, packages: [URL]), any Error>, Never>?
     /// When board 2 first showed for the current model, for `Theme.Motion.installingHold`.
     private var installingShownAt: ContinuousClock.Instant?
     /// The current panel is on its way out before its app opens (`AfterInstall`): its
@@ -116,15 +118,20 @@ final class InstallController {
         if current == nil { startNext() }
     }
 
-    /// The watcher saw a download go away before it was installed, such as a zip Safari
-    /// unzipped and removed: its panel goes too.
+    /// The watcher saw a download go away, such as a zip Safari unzipped and removed: its
+    /// panel goes too and staging stops, unless the app is already being moved into place.
     func withdraw(_ url: URL) {
-        queue.removeAll { $0.download.url == url }
-        guard let model = current, model.download.url == url, case .watched = model.origin,
-            model.installStartedAt == nil, model.board != .done, !isClosingToOpen,
+        // By path: a folder's URL ends in a slash only while the folder is there.
+        queue.removeAll { $0.download.url.path == url.path }
+        guard let model = current, model.download.url.path == url.path, case .watched = model.origin,
             !FileManager.default.fileExists(atPath: url.path)
         else { return }
-        dismiss(model)
+        let session = session
+        Task {
+            if let session, await !session.withdraw() { return }
+            guard current === model, !isClosingToOpen else { return }
+            dismiss(model)
+        }
     }
 
     private func startNext() {
@@ -460,6 +467,8 @@ final class InstallController {
         updatesTask?.cancel()
         updatesTask = nil
         session = nil
+        packageUnpack?.cancel()
+        packageUnpack = nil
         current = nil
         panel.close()
         startNext()
@@ -502,11 +511,21 @@ final class InstallController {
     /// zip that won't unpack is shown in Finder instead.
     private func openInstaller(_ name: String, unzippedFrom zip: URL) async {
         let packages = packages
-        let result = await Task.detached(priority: .userInitiated) {
+        let unpacking = Task.detached(priority: .userInitiated) {
             Result {
-                try packages.unpack(zip, options: UnzipOptions(quarantine: try Quarantine.read(at: zip)))
+                try packages.unpack(
+                    zip,
+                    options: UnzipOptions(
+                        quarantine: try Quarantine.read(at: zip), isCancelled: { Task.isCancelled }))
             }
-        }.value
+        }
+        packageUnpack = unpacking
+        let result = await unpacking.value
+        // The panel has gone: Installer isn't opened.
+        guard !unpacking.isCancelled else {
+            if case .success(let unpacked) = result { packages.remove(unpacked.folder) }
+            return
+        }
         switch result {
         case .success(let unpacked):
             guard let package = unpacked.packages.first(where: { $0.lastPathComponent == name }) else {
