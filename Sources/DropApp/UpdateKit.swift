@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 // The kit's in-row update pieces (UpdatesInRow board), shared with Pane's `Kit/` like
-// Controls.swift and Motion.swift: the version row, the What's new sheet, the bundled
+// Controls.swift and Motion.swift: the version row, the What's new page (a sheet in Pane), the bundled
 // release-notes reader and the VoiceOver announcement. Nothing here knows Sparkle or an app's
 // model: each app maps its own update state to an `UpdateRowContent` and its notes to
 // `ReleaseNoteGroup`s.
@@ -60,8 +60,8 @@ struct UpdateRow: View {
     let content: UpdateRowContent
     let action: () -> Void
     let whatsNew: () -> Void
-    /// Focus for What's new: the row moves it there, and the app returns it there when the
-    /// sheet closes.
+    /// Focus for What's new: the row moves it there, and the app returns it there on the way
+    /// back from the notes.
     let whatsNewFocus: FocusLink
     @State private var actionFocus = FocusLink()
 
@@ -210,16 +210,16 @@ enum ReleaseNotesFile {
     }
 }
 
-/// The Sheet primitive's list state (UpdatesInRow board): "What's new in Drop", every
-/// version newest first in one scrolling card, All release notes and Done. On open, focus
-/// goes to the list, so the arrow and Page keys scroll it. Return is Done, Esc closes; the
-/// presenter returns focus to What's new. Tab goes list, All release notes, Done.
-struct ReleaseNotesSheet: View {
+/// What's new, a page of the Settings window: Back and the title pinned above every version,
+/// newest first, in one card that scrolls inside; All release notes below. On open, focus goes
+/// to the list, so the arrow and Page keys scroll it. Esc and ⌘[ go back; the presenter
+/// returns focus to What's new. Tab goes Back, list, All release notes.
+struct ReleaseNotesPage: View {
     let appName: String
     let groups: [ReleaseNoteGroup]
     let allNotesURL: URL
     let openURL: (URL) -> Void
-    let done: () -> Void
+    let back: () -> Void
 
     @FocusState private var listFocused: Bool
     @State private var scroll = ScrollPosition(edge: .top)
@@ -229,35 +229,57 @@ struct ReleaseNotesSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("What's new in \(appName)")
-                .font(Theme.Font.title).tracking(Theme.Font.titleTracking)
-                .foregroundStyle(Theme.Colour.bodyText)
-                .accessibilityAddTraits(.isHeader)
-            Text("Newest first.").font(Theme.Font.body).foregroundStyle(Theme.Colour.secondaryText)
-                .padding(.top, Theme.Sheet.descriptionGap)
-            if groups.isEmpty {
-                card {
-                    Text("No release notes for this version.").font(Theme.Font.body)
-                        .foregroundStyle(Theme.Colour.secondaryText)
-                        .padding(.horizontal, Theme.Sheet.groupHorizontalPadding)
-                        .padding(.vertical, Theme.Sheet.groupVerticalPadding)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: Theme.WhatsNew.backToTitle) {
+                Button(action: back) {
+                    HStack(spacing: Theme.Row.titleInfoGap) {
+                        Image(systemName: "chevron.left").font(Theme.Font.chevron).accessibilityHidden(true)
+                        Text("Back")
+                    }
                 }
-                .padding(.top, Theme.Sheet.bodyGap)
-                Spacer(minLength: Theme.Sheet.footerGap)
-            } else {
-                list.padding(.top, Theme.Sheet.bodyGap)
-                    .padding(.bottom, Theme.Sheet.footerGap)
+                .buttonStyle(.nidusSmall)
+                .keyboardShortcut(.cancelAction)
+                .accessibilityLabel("Back")
+                // The row is as tall as the title, so it sits where "Settings" does.
+                .padding(.vertical, -Theme.WhatsNew.backOverhang)
+                Text("What's new in \(appName)")
+                    .font(Theme.Font.pageTitle)
+                    .foregroundStyle(Theme.Colour.bodyText)
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
             }
-            HStack {
-                Button("All release notes") { openURL(allNotesURL) }.buttonStyle(.nidusLink())
-                Spacer(minLength: 0)
-                Button("Done", action: done).buttonStyle(.nidusPrimary).keyboardShortcut(.defaultAction)
+            Group {
+                if groups.isEmpty {
+                    VStack(spacing: 0) {
+                        card {
+                            Text("No release notes for this version.").font(Theme.Font.body)
+                                .foregroundStyle(Theme.Colour.secondaryText)
+                                .padding(.horizontal, Theme.WhatsNew.groupHorizontalPadding)
+                                .padding(.vertical, Theme.WhatsNew.groupVerticalPadding)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                } else {
+                    list
+                }
             }
+            .padding(.top, Theme.Settings.titleToGroups)
+            .padding(.bottom, Theme.WhatsNew.footerGap)
+            Button("All release notes") { openURL(allNotesURL) }.buttonStyle(.nidusLink())
         }
-        .padding(Theme.Sheet.inset)
-        .frame(width: Theme.Sheet.width, height: Theme.Sheet.height, alignment: .topLeading)
-        .onExitCommand(perform: done)
+        .padding(.top, Theme.Settings.titleBarGap)
+        .padding([.horizontal, .bottom], Theme.Settings.inset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // ⌘[ is Back too; a view has one shortcut, so a second button nobody sees carries it.
+        .background {
+            Button("Back", action: back)
+                .keyboardShortcut("[", modifiers: .command)
+                .buttonStyle(.plain)
+                .focusable(false)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
+        .onExitCommand(perform: back)
         .onAppear { if !groups.isEmpty { listFocused = true } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("What's new")
@@ -306,25 +328,25 @@ struct ReleaseNotesSheet: View {
     }
 
     private func groupView(_ group: ReleaseNoteGroup) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Sheet.versionToLines) {
-            HStack(spacing: Theme.Sheet.tagGap) {
+        VStack(alignment: .leading, spacing: Theme.WhatsNew.versionToLines) {
+            HStack(spacing: Theme.WhatsNew.tagGap) {
                 Text(group.version).font(Theme.Font.calloutTitle).foregroundStyle(Theme.Colour.bodyText)
                 if let tag = group.tag {
                     let pill = Capsule(style: .continuous)
                     Text(tag).font(Theme.Font.groupLabel).foregroundStyle(Theme.Colour.secondaryText)
-                        .padding(.horizontal, Theme.Sheet.tagHorizontalPadding)
-                        .padding(.vertical, Theme.Sheet.tagVerticalPadding)
+                        .padding(.horizontal, Theme.WhatsNew.tagHorizontalPadding)
+                        .padding(.vertical, Theme.WhatsNew.tagVerticalPadding)
                         .overlay { Hairline(shape: pill) }
                 }
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: Theme.Sheet.lineGap) {
+            VStack(alignment: .leading, spacing: Theme.WhatsNew.lineGap) {
                 ForEach(Array(group.lines.enumerated()), id: \.offset) { _, line in
                     HStack(alignment: .firstTextBaseline, spacing: 0) {
-                        Text("\u{2022}").frame(width: Theme.Sheet.bulletIndent, alignment: .leading)
+                        Text("\u{2022}").frame(width: Theme.WhatsNew.bulletIndent, alignment: .leading)
                             .accessibilityHidden(true)
-                        Text(line).lineSpacing(Theme.Sheet.noteLineSpacing)
+                        Text(line).lineSpacing(Theme.WhatsNew.noteLineSpacing)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -332,19 +354,19 @@ struct ReleaseNotesSheet: View {
             .font(Theme.Font.small)
             .foregroundStyle(Theme.Colour.bodyText)
         }
-        .padding(.horizontal, Theme.Sheet.groupHorizontalPadding)
-        .padding(.vertical, Theme.Sheet.groupVerticalPadding)
+        .padding(.horizontal, Theme.WhatsNew.groupHorizontalPadding)
+        .padding(.vertical, Theme.WhatsNew.groupVerticalPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// The list's keyboard scrolling while it has focus.
     private func scrollBy(_ key: KeyEquivalent) {
-        let page = max(viewport - Theme.Sheet.pageOverlap, Theme.Sheet.arrowScroll)
+        let page = max(viewport - Theme.WhatsNew.pageOverlap, Theme.WhatsNew.arrowScroll)
         let maxOffset = max(contentHeight - viewport, 0)
         let target: CGFloat
         switch key {
-        case .upArrow: target = offset - Theme.Sheet.arrowScroll
-        case .downArrow: target = offset + Theme.Sheet.arrowScroll
+        case .upArrow: target = offset - Theme.WhatsNew.arrowScroll
+        case .downArrow: target = offset + Theme.WhatsNew.arrowScroll
         case .pageUp: target = offset - page
         case .pageDown: target = offset + page
         case .home: target = 0

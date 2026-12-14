@@ -270,17 +270,13 @@
                 if state.hasPrefix("settings") || row != nil || opensNotes {
                     app.settings.demoOpensNotes = opensNotes
                     app.settings.show()
-                    if state.hasSuffix("-bottom") || row != nil || opensNotes {
+                    if state.hasSuffix("-bottom") || row != nil {
                         try? await Task.sleep(for: settle)
                         app.settings.demoScroll(.bottom)
                     }
                     try? await Task.sleep(for: redraw)
-                    if opensNotes {
-                        try? await Task.sleep(for: settle)
-                        report(app.settings.sheetWindowNumber ?? 0)
-                    } else {
-                        report(app.settings.windowNumber ?? 0)
-                    }
+                    if opensNotes { try? await Task.sleep(for: settle) }
+                    report(app.settings.windowNumber ?? 0)
                     if row == "downloading-roll" { await rollPercent(model) }
                 } else {
                     app.updatePopup.refresh()

@@ -6,7 +6,7 @@ import SwiftUI
 /// line at most, longer text behind an ⓘ, lists in a sheet, no footer notes. Pausing is
 /// the Ask switch; Quit Drop is in the last group, since Drop has no menu bar menu. The
 /// version row is the whole update surface (UpdatesInRow board): its line and capsule follow
-/// every step, and What's new opens the release notes in a sheet.
+/// every step, and What's new turns the window to the release notes page, with Back.
 struct SettingsView: View {
     @Bindable var preferences: Preferences
     @Bindable var updates: UpdateModel
@@ -23,13 +23,50 @@ struct SettingsView: View {
     @Environment(\.settingsDemoOffset) private var demoOffset
     @Environment(\.settingsScrollToUpdates) private var scrollToUpdates
     @Environment(\.settingsOpensNotes) private var opensNotes
+    @Environment(\.settingsRootRequests) private var rootRequests
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Settings' page, with What's new over it when asked. The page stays laid out underneath,
+    /// so the window keeps its size and the page its scroll position.
+    var body: some View {
+        ZStack {
+            settingsPage
+                .opacity(showsNotes ? 0 : 1)
+                .disabled(showsNotes)
+                .accessibilityHidden(showsNotes)
+            if showsNotes {
+                ReleaseNotesPage(
+                    appName: UpdateModel.appName,
+                    groups: updates.releaseNoteGroups(bundled: updates.bundledNotes),
+                    allNotesURL: UpdateModel.allReleaseNotesURL, openURL: updates.openURL,
+                    back: closeNotes
+                )
+                .transition(
+                    reduceMotion ? .opacity : .opacity.combined(with: .offset(x: Theme.WhatsNew.slide)))
+            }
+        }
+        .animation(Theme.Motion.fade, value: showsNotes)
+        .frame(width: Theme.Settings.width)
+        .frame(maxHeight: .infinity)
+        .padding(.top, titleBarHeight)
+        .background(SurfaceBackground(kind: .settings).ignoresSafeArea())
+        .foregroundStyle(Theme.Colour.bodyText)
+        .onChange(of: opensNotes, initial: true) { if opensNotes { showsNotes = true } }
+        .onChange(of: rootRequests) { showsNotes = false }
+    }
+
+    private func closeNotes() {
+        showsNotes = false
+        // Once the page is enabled again, so What's new can take focus.
+        Task { whatsNewFocus.request() }
+    }
 
     /// The scroll view fills the window below the title bar, and the window controller
     /// sizes the window to the page (`SettingsSizing`), so the page's own insets are the
     /// only space around it. It bounces at both ends even when everything
     /// fits, like a native settings pane, and rows scrolled up under the title bar fade out
     /// before they reach the traffic lights.
-    var body: some View {
+    private var settingsPage: some View {
         ScrollView {
             page.onGeometryChange(for: CGFloat.self, of: { $0.size.height }) {
                 sizing?.contentHeightChanged(titleBarHeight + $0)
@@ -43,26 +80,6 @@ struct SettingsView: View {
         .scrollBounceBehavior(.always, axes: .vertical)
         .scrollIndicators(.automatic)
         .mask { scrollEdgeMask }
-        .frame(width: Theme.Settings.width)
-        .frame(maxHeight: .infinity)
-        .padding(.top, titleBarHeight)
-        .background(SurfaceBackground(kind: .settings).ignoresSafeArea())
-        .foregroundStyle(Theme.Colour.bodyText)
-        .overlay {
-            // The Sheet primitive dims its parent.
-            if showsNotes { Theme.Colour.scrim.ignoresSafeArea().allowsHitTesting(false).transition(.opacity) }
-        }
-        .animation(Theme.Motion.fade, value: showsNotes)
-        .sheet(isPresented: $showsNotes, onDismiss: { whatsNewFocus.request() }) {
-            ReleaseNotesSheet(
-                appName: UpdateModel.appName,
-                groups: updates.releaseNoteGroups(bundled: updates.bundledNotes),
-                allNotesURL: UpdateModel.allReleaseNotesURL, openURL: updates.openURL
-            ) { showsNotes = false }
-            .presentationBackground { SurfaceBackground(kind: .sheet) }
-            .displayOptions()
-        }
-        .onChange(of: opensNotes, initial: true) { if opensNotes { showsNotes = true } }
     }
 
     /// The scroll-edge effect. The scroll view starts below the title bar and clips there,
@@ -199,8 +216,10 @@ extension EnvironmentValues {
     /// Bumped to scroll Settings to the version row (Drop's own disk image's Check for
     /// updates). 0 leaves the page where it is.
     @Entry var settingsScrollToUpdates = 0
-    /// Debug: Settings opens with What's new up (`--demo`).
+    /// Debug: Settings opens on What's new (`--demo`).
     @Entry var settingsOpensNotes = false
+    /// Bumped to bring Settings back from What's new to its first page.
+    @Entry var settingsRootRequests = 0
 }
 
 /// Takes the Settings window's full content height (title bar, then the page with its gap
@@ -262,8 +281,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let onClose: () -> Void
     /// Bumped by `showAtUpdates()`; the page scrolls to the version row on each change.
     private var scrollToUpdates = 0
+    /// Bumped when the window closes and by `showAtUpdates()`: both start on the first page.
+    private var rootRequests = 0
     #if DEBUG
-        /// `--demo`: the page opens with What's new up.
+        /// `--demo`: the window opens on What's new.
         var demoOpensNotes = false
     #endif
     /// The content height last reported (title bar and page), 0 until the page has laid out.
@@ -281,6 +302,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     var isVisible: Bool { window?.isVisible ?? false }
 
     func windowWillClose(_ notification: Notification) {
+        rootRequests += 1
+        hosting?.rootView = root(makeView())
         ActivationPolicy.closed(.settings)
         onClose()
     }
@@ -288,11 +311,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     /// Opens Settings scrolled to the version row (Drop's own disk image's Check for updates).
     func showAtUpdates() {
         scrollToUpdates += 1
+        rootRequests += 1
         show()
     }
-
-    /// The What's new sheet's window while it's up, for captures.
-    var sheetWindowNumber: Int? { window?.attachedSheet?.windowNumber }
 
     var windowNumber: Int? { window?.windowNumber }
 
@@ -347,6 +368,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
                 .environment(\.settingsSizing, sizing)
                 .environment(\.settingsScrollToUpdates, scrollToUpdates)
                 .environment(\.settingsOpensNotes, opensNotes)
+                .environment(\.settingsRootRequests, rootRequests)
                 .displayOptions())
     }
 

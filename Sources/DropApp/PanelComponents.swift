@@ -123,24 +123,13 @@ struct SurfaceBackground: View {
         case popup
         case window
         case settings
-        /// A sheet (`color.role.surfaceMenu`).
-        case sheet
     }
     let kind: Kind
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        if kind == .sheet {
-            if colorScheme == .dark, !reduceTransparency {
-                ZStack {
-                    VisualEffectBackground(material: Theme.Glass.darkMaterial)
-                    Theme.Colour.menuSurface
-                }
-            } else {
-                Theme.Colour.menuSurfaceSolid
-            }
-        } else if colorScheme == .dark {
+        if colorScheme == .dark {
             if reduceTransparency {
                 Theme.Glass.solid
             } else {
@@ -162,7 +151,7 @@ struct SurfaceBackground: View {
                 }
             // Settings is on the kit's window surface (studio/drop/adoption.md), where
             // captions, errors and links clear 4.5:1; the system's grey window didn't.
-            case .window, .settings, .sheet: Theme.Colour.surface
+            case .window, .settings: Theme.Colour.surface
             }
         }
     }

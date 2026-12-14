@@ -92,14 +92,14 @@ enum Theme {
         static let spinnerGap: CGFloat = Space.xs
     }
 
-    /// The Sheet primitive, list state (`size.sheet`): What's new.
-    enum Sheet {
-        static let width: CGFloat = T.Size.Sheet.width
-        static let height: CGFloat = T.Size.Sheet.height
-        static let inset: CGFloat = Space.xl
-        /// Title to description, description to the body card, body card to the footer.
-        static let descriptionGap: CGFloat = Space.s
-        static let bodyGap: CGFloat = Space.l
+    /// The What's new page in Settings.
+    enum WhatsNew {
+        static let backToTitle: CGFloat = Space.m
+        /// What the small Back capsule stands above and below the title line.
+        static let backOverhang: CGFloat = Space.xxxs
+        /// How far the page slides in from the right as it fades.
+        static let slide: CGFloat = Space.l
+        /// The notes card to the link below it.
         static let footerGap: CGFloat = Space.xl
         /// A version group inside the body card.
         static let groupHorizontalPadding: CGFloat = Space.l
@@ -537,8 +537,6 @@ enum Theme {
         /// The select's menu panel: blurred in dark, `menuSurfaceSolid` where no blur is drawn.
         static let menuSurface = T.Colour.Role.surfaceMenu.swiftUI
         static let menuSurfaceSolid = T.Colour.Role.surfaceMenu.opaque.swiftUI
-        /// The dim over a window behind a sheet (`color.role.scrim`).
-        static let scrim = T.Colour.Role.scrim.swiftUI
         /// A progress bar's and the progress capsule's unfilled part.
         static let track = T.Colour.Role.track.swiftUI
         static let switchOff = T.Colour.Role.switchOff.swiftUI
