@@ -186,8 +186,9 @@ scripts/swift.sh run dmg-inspect path/to/App.dmg
 
 ## Privacy
 
-- Drop sends nothing anywhere.
-- Its only network use is checking GitHub for its own updates, and macOS's own notarization check of the apps you install.
+- Drop sends nothing to us.
+- It asks Apple if an app is notarized, by sending the app's code hash.
+- It checks GitHub for its own updates.
 - Drop isn't sandboxed: it writes apps to Applications and reads the folder it watches.
 
 ---
