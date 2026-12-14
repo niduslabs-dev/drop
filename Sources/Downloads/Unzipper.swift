@@ -2,6 +2,7 @@ import Darwin
 import Extractor
 import Foundation
 import ReaderCore
+import os
 
 /// Why a zip couldn't be unpacked. Damage and unsafe contents come as `ReaderError.corrupt`,
 /// cancellation as `ExtractorError.cancelled`.
@@ -29,11 +30,14 @@ public struct UnzipOptions: Sendable {
     public var isCancelled: @Sendable () -> Bool
     /// Free bytes on the volume holding a path; nil when unknown.
     public var availableSpace: @Sendable (URL) -> UInt64?
-    /// Called with the bytes on disk so far while `ditto` runs.
+    /// Called with the bytes on disk so far while the zip unpacks.
     public var progress: (@Sendable (_ bytesDone: UInt64) -> Void)?
 
-    /// What confines `ditto`. Without it nothing is unpacked; tests point it elsewhere.
+    /// What confines `ditto` and the unpacker. Without it nothing is unpacked; tests point
+    /// it elsewhere.
     package var sandboxTool = Unzipper.sandboxExec
+    /// The parallel unpacker tried before `ditto`; nil uses `ditto` alone.
+    package var unpacker = Unzipper.bundledUnpacker
 
     public init(
         quarantine: String?, isCancelled: @escaping @Sendable () -> Bool = { false },
@@ -47,13 +51,15 @@ public struct UnzipOptions: Sendable {
     }
 }
 
-/// Unpacks a zip into a staging area with `ditto`, treating the zip as untrusted:
+/// Unpacks a zip into a staging area, treating the zip as untrusted:
 ///
 /// - a private copy is checked and unpacked, so the download can't change in between;
 /// - names, symlinks and the file's layout are checked before anything is unpacked;
 /// - the one link allowed to point outside is an `Applications` shortcut beside the app,
 ///   which is deleted once unpacked;
-/// - `ditto` runs under a sandbox that only lets it write inside the area. There is no
+/// - the bundled `zip-unpack` (`ParallelUnzip`) unpacks it, and `ditto` does where that
+///   leaves the zip to it or fails;
+/// - both run under a sandbox that only lets them write inside the area. There is no
 ///   unsandboxed way through: if `sandbox-exec` is missing or fails, the unpack fails;
 /// - what landed on disk is compared with the table of contents.
 public enum Unzipper {
@@ -67,6 +73,11 @@ public enum Unzipper {
     private static let progressInterval: TimeInterval = 0.5
     private static let copyName = "download.zip"
     private static let ditto = "/usr/bin/ditto"
+    private static let unpackerName = "zip-unpack"
+    /// Says which of the two unpacked each zip.
+    private static let log = Logger(subsystem: "dev.niduslabs.drop", category: "unzip")
+    /// The unpacker in the app's bundle; nil outside one that carries it.
+    static var bundledUnpacker: URL? { Bundle.main.url(forAuxiliaryExecutable: unpackerName) }
     package static let sandboxExec = "/usr/bin/sandbox-exec"
     private static let sandboxProfile = """
         (version 1)
@@ -108,7 +119,7 @@ public enum Unzipper {
             guard mkdir(folder.path, 0o700) == 0 else {
                 throw ExtractorError.io(errno: errno, operation: "mkdir", path: folder.path)
             }
-            try runDitto(copy, into: folder, options: options)
+            try extract(copy, into: folder, options: options)
             try removeShortcuts(listing.shortcuts, in: folder)
             try verify(folder, against: listing.keys, limit: size)
             unlink(copy.path)
@@ -211,45 +222,84 @@ public enum Unzipper {
 
     // MARK: - Unpacking
 
-    /// Runs `ditto -x -k`, confined to `folder`. Stops it on cancel, when free space falls
-    /// under the reserve (the zip's sizes lied), or after `timeout`.
-    static func runDitto(_ zip: URL, into folder: URL, options: UnzipOptions) throws {
-        // The sandbox matches resolved paths.
+    /// Fills the empty `folder` from `zip`: with the unpacker, else with `ditto -x -k`.
+    /// Whatever the unpacker leaves behind when it doesn't succeed is removed first.
+    static func extract(_ zip: URL, into folder: URL, options: UnzipOptions) throws {
+        var run = ToolRun(folder: folder, options: options, deadline: Date(timeIntervalSinceNow: timeout))
+        if let unpacker = options.unpacker {
+            // The sandbox matches resolved paths, and so does the unpacker's own check.
+            let resolved = try resolve(folder)
+            let status = try run.status(of: unpacker.path, [zip.path, resolved], in: resolved)
+            if status == 0 {
+                log.notice("unpacked with zip-unpack")
+                return
+            }
+            log.notice("zip-unpack exited \(status), using ditto")
+            // A full disk fails `ditto` too: say what it is.
+            if let available = options.availableSpace(folder), available < spaceReserve {
+                throw UnzipError.notEnoughSpace(needed: spaceReserve, available: available)
+            }
+            Extractor.removeTree(folder.path)
+            guard mkdir(folder.path, 0o700) == 0 else {
+                throw ExtractorError.io(errno: errno, operation: "mkdir", path: folder.path)
+            }
+        }
+        let resolved = try resolve(folder)
+        let status = try run.status(of: ditto, ["-x", "-k", zip.path, resolved], in: resolved)
+        guard status == 0 else { throw UnzipError.unpackFailed(status: status) }
+    }
+
+    private static func resolve(_ folder: URL) throws -> String {
         guard let resolved = realPath(folder.path) else {
             throw ExtractorError.io(errno: errno, operation: "realpath", path: folder.path)
         }
-        let process = confined(ditto, ["-x", "-k", zip.path, resolved], to: resolved, with: options.sandboxTool)
-        let exited = DispatchSemaphore(value: 0)
-        process.terminationHandler = { _ in exited.signal() }
-        try process.run()
+        return resolved
+    }
 
-        let deadline = Date(timeIntervalSinceNow: timeout)
-        var reported = Date.distantPast
-        var failure: (any Error)?
-        while exited.wait(timeout: .now() + pollInterval) == .timedOut {
-            if options.isCancelled() {
-                failure = ExtractorError.cancelled
-            } else if let available = options.availableSpace(folder), available < spaceReserve {
-                failure = UnzipError.notEnoughSpace(needed: spaceReserve, available: available)
-            } else if Date() > deadline {
-                failure = UnzipError.unpackFailed(status: SIGKILL)
+    /// One unpack's run of its tools: a deadline and a progress count they share.
+    private struct ToolRun {
+        let folder: URL
+        let options: UnzipOptions
+        let deadline: Date
+        /// The most reported so far, so progress never goes back when `ditto` starts over.
+        var reportedBytes: UInt64 = 0
+
+        /// Runs `tool`, confined to `root`, and returns its exit status. Stops it on
+        /// cancel, when free space falls under the reserve (the zip's sizes lied), or at
+        /// the deadline.
+        mutating func status(of tool: String, _ arguments: [String], in root: String) throws -> Int32 {
+            if options.isCancelled() { throw ExtractorError.cancelled }
+            let process = Unzipper.confined(tool, arguments, to: root, with: options.sandboxTool)
+            let exited = DispatchSemaphore(value: 0)
+            process.terminationHandler = { _ in exited.signal() }
+            try process.run()
+
+            var reported = Date.distantPast
+            var failure: (any Error)?
+            while exited.wait(timeout: .now() + pollInterval) == .timedOut {
+                if options.isCancelled() {
+                    failure = ExtractorError.cancelled
+                } else if let available = options.availableSpace(folder), available < spaceReserve {
+                    failure = UnzipError.notEnoughSpace(needed: spaceReserve, available: available)
+                } else if Date() > deadline {
+                    failure = UnzipError.unpackFailed(status: SIGKILL)
+                }
+                if failure == nil, let progress = options.progress,
+                    Date().timeIntervalSince(reported) >= progressInterval
+                {
+                    reportedBytes = max(reportedBytes, Unzipper.bytes(under: folder))
+                    progress(reportedBytes)
+                    reported = Date()
+                }
+                if failure != nil {
+                    kill(process.processIdentifier, SIGKILL)
+                    exited.wait()
+                    break
+                }
             }
-            if failure == nil, let progress = options.progress,
-                Date().timeIntervalSince(reported) >= progressInterval
-            {
-                progress(bytes(under: folder))
-                reported = Date()
-            }
-            if failure != nil {
-                kill(process.processIdentifier, SIGKILL)
-                exited.wait()
-                break
-            }
-        }
-        if let failure { throw failure }
-        if options.isCancelled() { throw ExtractorError.cancelled }
-        guard process.terminationStatus == 0 else {
-            throw UnzipError.unpackFailed(status: process.terminationStatus)
+            if let failure { throw failure }
+            if options.isCancelled() { throw ExtractorError.cancelled }
+            return process.terminationStatus
         }
     }
 

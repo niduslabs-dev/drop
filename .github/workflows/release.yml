@@ -181,11 +181,15 @@ jobs:
           VERSION=$VERSION BUILD=$VERSION SIGN_IDENTITY="$SIGN" scripts/build-app.sh
           codesign --verify --deep --strict --verbose=2 .build/Drop.app
           [ "$DRY_RUN" = true ] && exit 0
-          # Developer ID and the hardened runtime, each checked on its own (-dvv: -dv prints no
+          # Developer ID, the hardened runtime and a secure timestamp, which notarization
+          # needs of every executable, each checked on its own (-dvv: -dv prints no
           # Authority lines, so one grep for either would pass on the runtime flag alone).
-          APP_SIGN=$(codesign -dvv .build/Drop.app 2>&1)
-          grep -q 'Authority=Developer ID Application' <<< "$APP_SIGN"
-          grep -q 'flags=.*runtime' <<< "$APP_SIGN"
+          for CODE in .build/Drop.app .build/Drop.app/Contents/MacOS/zip-unpack; do
+            SIGNATURE=$(codesign -dvv "$CODE" 2>&1)
+            grep -q 'Authority=Developer ID Application' <<< "$SIGNATURE"
+            grep -q 'flags=.*runtime' <<< "$SIGNATURE"
+            grep -q '^Timestamp=' <<< "$SIGNATURE"
+          done
 
       # The app plus an Applications link. Signed with the Developer ID, except in a dry run.
       - name: Build the DMG

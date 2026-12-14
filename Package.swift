@@ -19,6 +19,8 @@ import PackageDescription
 ///   read-only and invisibly at a private mount point and reads the volume as a `FileSystem`.
 /// - `Downloads`: the other downloads Drop installs from, apart from the app: a zip's table
 ///   of contents and its safe unpack, Safari's unzipped `.app`, and what goes to the Trash.
+/// - `ZipUnpack` (`zip-unpack`): the parallel unpacker as a tool, run sandboxed by
+///   `Downloads` and shipped beside the app's executable.
 /// - `Installer`: the pipeline the app drives: one `InstallSession` per DMG, from reading
 ///   through the licence, background staging and the check to the final rename.
 /// - `Onboarding`: first-launch onboarding's state machine, apart from the app so its
@@ -33,6 +35,7 @@ let package = Package(
         .library(name: "Installer", targets: ["Installer"]),
         .executable(name: "dmg-inspect", targets: ["DMGInspect"]),
         .executable(name: "drop-impact", targets: ["DropImpact"]),
+        .executable(name: "zip-unpack", targets: ["ZipUnpack"]),
         .executable(name: "Drop", targets: ["DropApp"]),
     ],
     dependencies: [
@@ -92,7 +95,7 @@ let package = Package(
             dependencies: [
                 "Installer", "DMGReader", "DiskImage", "Downloads", "Extractor", "Mounter", "Verifier",
             ]),
-        .testTarget(name: "DownloadsTests", dependencies: ["Downloads", "Extractor", "ReaderCore"]),
+        .testTarget(name: "DownloadsTests", dependencies: ["Downloads", "Extractor", "ReaderCore", "ZipUnpack"]),
         .testTarget(name: "OnboardingTests", dependencies: ["Onboarding"]),
         // The app's pure logic (activation policy, layout rhythm), tested through
         // `@testable import` of the executable target.

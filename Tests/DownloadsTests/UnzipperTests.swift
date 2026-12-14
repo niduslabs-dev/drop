@@ -120,14 +120,16 @@ import Testing
         ]
     }
 
-    @Test(arguments: hostile.map(\.0)) func refusesHostileZips(name: String) throws {
+    @Test(arguments: hostile.map(\.0), [false, true]) func refusesHostileZips(name: String, parallel: Bool) throws {
         let scratch = try Scratch("hostile")
         defer { scratch.remove() }
         let items = try #require(Self.hostile.first { $0.0 == name }).1
         let archive = try zip(items, in: scratch)
         let area = try Extractor.makeStagingArea(for: try scratch.folder("Applications"))
         do {
-            _ = try Unzipper.unpack(archive, into: area, options: UnzipOptions(quarantine: nil))
+            var options = UnzipOptions(quarantine: nil)
+            options.unpacker = parallel ? UnpackerTests.unpacker : nil
+            _ = try Unzipper.unpack(archive, into: area, options: options)
             Issue.record("\(name) unpacked")
         } catch let error as UnzipError {
             // Refused by Drop's own checks, not because `ditto` happened to fail.

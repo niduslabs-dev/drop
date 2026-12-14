@@ -42,17 +42,22 @@ if [ -d ../assets/dist/tokens ]; then
 fi
 
 scripts/swift.sh build -c "$CONFIG" --product Drop
+scripts/swift.sh build -c "$CONFIG" --product zip-unpack
 BIN_DIR=$(scripts/swift.sh build -c "$CONFIG" --show-bin-path)
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp "$BIN_DIR/Drop" "$APP/Contents/MacOS/Drop"
+# The parallel unzipper, which the app runs sandboxed (Unzipper).
+cp "$BIN_DIR/zip-unpack" "$APP/Contents/MacOS/zip-unpack"
 # SwiftPM links Sparkle with an @rpath install name but only adds @loader_path (where it
 # leaves the framework in .build); the bundle keeps it in Contents/Frameworks.
 # The build also leaves an absolute rpath to its own PackageFrameworks folder: removed, so
 # the bundle can only ever load the Sparkle it carries.
-for RPATH in $(otool -l "$APP/Contents/MacOS/Drop" | awk '/LC_RPATH/{getline; getline; print $2}' | grep '/\.build/' || true); do
-    install_name_tool -delete_rpath "$RPATH" "$APP/Contents/MacOS/Drop" 2>/dev/null
+for BINARY in Drop zip-unpack; do
+    for RPATH in $(otool -l "$APP/Contents/MacOS/$BINARY" | awk '/LC_RPATH/{getline; getline; print $2}' | grep '/\.build/' || true); do
+        install_name_tool -delete_rpath "$RPATH" "$APP/Contents/MacOS/$BINARY" 2>/dev/null
+    done
 done
 install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/Drop" 2>/dev/null
 # Sparkle's XPC services exist for sandboxed apps only (Sparkle's Sandboxing guide, "Removing
@@ -144,6 +149,7 @@ SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
 sign "$SPARKLE/Versions/B/Autoupdate"
 sign "$SPARKLE/Versions/B/Updater.app"
 sign "$SPARKLE"
+sign --identifier "$BUNDLE_ID.zip-unpack" "$APP/Contents/MacOS/zip-unpack"
 if [ "$SIGN_IDENTITY" = - ]; then
     # Ad hoc signatures carry no Team ID, so the hardened runtime's library validation would
     # refuse to load the embedded Sparkle. Local and CI builds only; a Developer ID build

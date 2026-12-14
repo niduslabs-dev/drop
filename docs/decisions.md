@@ -258,16 +258,33 @@ Decided 2026-12-14. Board: [zip and app](https://artifacts.niduslabs.dev/drop/bo
 
 **Unzipping**
 
-- `ditto -x -k` into staging, so signatures kept in extended attributes survive.
+- Into staging with Drop's own unpacker, else `ditto -x -k`. Both keep the signatures held in extended attributes.
 - The zip is untrusted. Names, links and layout are checked before, and what landed is compared after.
 - The one link allowed to point outside is an `Applications` shortcut beside the app. It is deleted.
 
-**`sandbox-exec` confines `ditto`**
+**`sandbox-exec` confines the unpacking**
 
 - It can write only inside staging, whatever the checks miss.
 - Fails closed: if `sandbox-exec` is missing or errors, the install fails. Nothing is unpacked without it.
+- Drop's unpacker runs under the same profile as `ditto`.
 - Risk: Apple marks it deprecated. If it goes, zip installs stop; disk images and Safari downloads carry on.
-- Then: unzip in our own code, or in a sandboxed helper.
+- Then: run `zip-unpack` sandboxed another way.
+
+**Our own unpacker, with `ditto` behind it** (2026-12-14)
+
+- `ditto` is one thread. `zip-unpack` uses six: about 4 times faster to unpack VS Code.
+- A helper in the app, not code in it, so the sandbox holds it. System zlib and `copyfile` only.
+- The bar is the same result as `ditto`: names, bytes, modes, links, attributes and times of files and folders. Checked against `ditto`, not against the zip format.
+- `ditto`'s ways that are copied: times come from the local header; a folder written to after the zip moved past it keeps the time of unpacking.
+- A case it can't match is refused before anything is written: other compression, encryption, access control lists, odd metadata or listing order, headers that disagree.
+- Any other failure empties the folder and runs `ditto`. A damaged zip ends as it did before.
+- Cancel, a full disk and the time limit don't retry.
+- A future macOS can change `ditto`; the unpacker won't follow by itself.
+
+**Zips `ditto` reads** (2026-12-14)
+
+- A zip64 record is read even when no field needed it, as `zip` writes for piped input and items over 4 GB. A field that fits must agree with it.
+- A file type in the mode counts whatever system the zip names, so a link is checked as a link.
 
 **Safari's app is cloned** (2026-12-14)
 
