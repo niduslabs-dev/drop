@@ -76,6 +76,7 @@ public struct ZipArchive: Sendable {
     private static let unixHost: UInt16 = 3
     private static let darwinHost: UInt16 = 19
     private static let dosDirectory: UInt32 = 0x10
+    private static let pipeMode: UInt16 = 0o600
 
     public init(url: URL) throws {
         self.url = url
@@ -140,12 +141,16 @@ public struct ZipArchive: Sendable {
             case S_IFLNK: kind = .symlink
             case S_IFDIR: kind = .directory
             case S_IFREG: kind = isFolderName ? .directory : .file
+            // Input piped into `zip`; `ditto` writes it as a plain file.
+            case S_IFIFO: kind = .file
             case 0: kind = isFolderName || attributes & Self.dosDirectory != 0 ? .directory : .file
             default: kind = .other
             }
+            // `ditto` never sets a pipe's mode, so its file stays private.
+            let mode = mode_t(unix) & S_IFMT == S_IFIFO ? Self.pipeMode : unix & 0o7777
             entries.append(
                 ZipEntry(
-                    path: path, kind: kind, mode: unix & 0o7777, size: kind == .directory ? 0 : size,
+                    path: path, kind: kind, mode: mode, size: kind == .directory ? 0 : size,
                     isEncrypted: flags & Flag.encrypted != 0, crc: crc,
                     hasUnixType: mode_t(unix) & S_IFMT != 0,
                     hasForeignMode: unix == 0 && mode_t(truncatingIfNeeded: attributes >> 16) & S_IFMT != 0,
@@ -177,9 +182,8 @@ public struct ZipArchive: Sendable {
         var offset = UInt64(try reader.le32(position + 16))
         let recordOffset = base + UInt64(position)
         var directoryEnd = recordOffset
-        if count == saturated16 || size == saturated32 || offset == saturated32,
-            recordOffset >= UInt64(Size.zip64Locator)
-        {
+        // `zip` writes the zip64 record with or without a field that overflowed.
+        if recordOffset >= UInt64(Size.zip64Locator) {
             let locator = ByteReader(
                 try file.read(at: recordOffset - UInt64(Size.zip64Locator), count: Size.zip64Locator))
             if try locator.le32(0) == Signature.zip64Locator {
@@ -188,9 +192,12 @@ public struct ZipArchive: Sendable {
                 guard try record.le32(0) == Signature.zip64EndOfDirectory else {
                     throw ReaderError.corrupt("bad zip64 record")
                 }
-                count = try record.le64(32)
-                size = try record.le64(40)
-                offset = try record.le64(48)
+                let (fullCount, fullSize, fullOffset) = (try record.le64(32), try record.le64(40), try record.le64(48))
+                // A field that fits must say the same, so no tool can read it another way.
+                guard count == saturated16 || count == fullCount, size == saturated32 || size == fullSize,
+                    offset == saturated32 || offset == fullOffset
+                else { throw ReaderError.corrupt("two tables of contents") }
+                (count, size, offset) = (fullCount, fullSize, fullOffset)
                 directoryEnd = at
             }
         }
