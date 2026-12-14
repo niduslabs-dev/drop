@@ -72,6 +72,8 @@ public struct InstallOptions: Sendable {
     var forceMountFallback = false
     /// What confines unzipping (`UnzipOptions.sandboxTool`). Tests replace it.
     var unzipSandbox = Unzipper.sandboxExec
+    /// How Safari's app is cloned. Tests replace it.
+    var clone = Extractor.cloneFile
     /// The signature check. Tests replace it to hold a check open; the app never does.
     var verify: @Sendable (_ app: URL, _ qos: DispatchQoS.QoSClass) async -> Verdict = {
         await Verifier.verdict(app: $0, qos: $1)
@@ -1118,6 +1120,18 @@ public actor InstallSession {
         quarantine: String?
     ) async throws -> StagedApp {
         self.device = device
+        // Safari's app is already on disk, so it is cloned where the volume can.
+        var cloneSource: URL?
+        if case .app(let found) = download {
+            cloneSource = found.app
+            await waitUntilUnconstrained()
+            guard !stopFlag.isSet else {
+                Extractor.discard(area)
+                throw ExtractorError.cancelled
+            }
+        }
+        let source = cloneSource
+        let clone = options.clone
         let background =
             options.stagingPriority == .background && !job.isBoosted && !options.fullSpeedWhenUnconstrained
         device?.decodePolicy = background ? options.backgroundDecodePolicy : .fast
@@ -1132,11 +1146,18 @@ public actor InstallSession {
             onBoost: { device?.decodePolicy = .fast }, uncachedBackgroundWrites: options.uncachedBackgroundWrites,
             backgroundWriteRate: options.backgroundWriteRate)
         return try await Self.onThread(qos: background ? .background : .userInitiated) {
-            try Extractor.stage(app: app, from: fileSystem, into: area, options: stageOptions) { progress in
+            let report: @Sendable (StageProgress) -> Void = { progress in
                 guard throttle.shouldEmit(progress) else { return }
                 let next = InstallProgress(bytesDone: progress.bytesDone, bytesTotal: progress.bytesTotal)
                 Task { await self.progressed(next) }
             }
+            if let source,
+                let staged = try Extractor.stageByCloning(
+                    source, into: area, options: stageOptions, progress: report, clone: clone)
+            {
+                return staged
+            }
+            return try Extractor.stage(app: app, from: fileSystem, into: area, options: stageOptions, progress: report)
         }
     }
 

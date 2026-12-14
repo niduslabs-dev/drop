@@ -215,20 +215,8 @@ public enum Extractor {
     /// Sets every item under and including `root` to the quarantine `value`, or removes
     /// quarantine when it is nil, for items another tool unpacked into a staging area.
     package static func setQuarantine(_ value: String?, under root: URL) throws {
-        let bytes = value.map { Array($0.utf8) }
-        try forEachItem(under: root.path) { path in
-            try withOwnerWrite(path) {
-                let result: Int32
-                if let bytes {
-                    result = bytes.withUnsafeBytes {
-                        setxattr(path, Quarantine.attributeName, $0.baseAddress, $0.count, 0, XATTR_NOFOLLOW)
-                    }
-                } else {
-                    result = removexattr(path, Quarantine.attributeName, XATTR_NOFOLLOW)
-                    if result != 0, errno == ENOATTR { return }
-                }
-                guard result == 0 else { throw ExtractorError.io(errno: errno, operation: "setxattr", path: path) }
-            }
+        try forEachInParallel(try StagedTree(at: root.path).items) { item in
+            try withOwnerWrite(item.path) { try writeQuarantine(value, to: item.path) }
         }
     }
 
@@ -345,7 +333,7 @@ public enum Extractor {
     }
 
     /// Deletes a tree even when it holds folders without owner write or search
-    /// permission (apps ship read-only folders): fixes those, then retries.
+    /// permission (apps ship read-only folders) or locked items: fixes those, then retries.
     package static func removeTree(_ path: String) {
         if (try? FileManager.default.removeItem(atPath: path)) != nil { return }
         makeOwnerWritable(path)
@@ -354,7 +342,11 @@ public enum Extractor {
 
     private static func makeOwnerWritable(_ path: String) {
         var info = stat()
-        guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return }
+        guard lstat(path, &info) == 0 else { return }
+        if info.st_flags & UInt32(UF_IMMUTABLE | UF_APPEND) != 0 {
+            lchflags(path, info.st_flags & ~UInt32(UF_IMMUTABLE | UF_APPEND))
+        }
+        guard info.st_mode & S_IFMT == S_IFDIR else { return }
         chmod(path, (info.st_mode & mode_t(Writer.permissionMask)) | S_IRWXU)
         for name in (try? FileManager.default.contentsOfDirectory(atPath: path)) ?? [] {
             makeOwnerWritable(path + "/" + name)

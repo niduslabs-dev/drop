@@ -269,6 +269,15 @@ Decided 2026-12-14. Board: [zip and app](https://artifacts.niduslabs.dev/drop/bo
 - Risk: Apple marks it deprecated. If it goes, zip installs stop; disk images and Safari downloads carry on.
 - Then: unzip in our own code, or in a sandboxed helper.
 
+**Safari's app is cloned** (2026-12-14)
+
+- Staging is an APFS clone, so no file data is read or written. 40 to 50% less staging time.
+- Then each item gets what a written copy would have: quarantine, no setuid or sticky bits, no file flags.
+- Everything after works on the clone, so a download that changes meanwhile can't reach it.
+- Another volume or not APFS: written file by file, as before.
+- Apple advises against `clonefile` on folders. Its suggested `copyfile` clone took 0.75 s for VS Code, against 0.42 s writing and 0.07 s for `clonefile`.
+- Hard links become separate files, which changes nothing the signature covers.
+
 **Staging** (2026-12-14)
 
 - In `~/Library/Caches/<bundle ID>/Staging`, so a launch can clear what a crash left.

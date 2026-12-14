@@ -1,6 +1,7 @@
 import Downloads
 import Extractor
 import Foundation
+import Synchronization
 import Testing
 
 @testable import Installer
@@ -69,7 +70,8 @@ import Testing
         #expect(FileManager.default.fileExists(atPath: archive.path))
     }
 
-    @Test(arguments: [false, true]) func installsSafarisApp(wrapped: Bool) async throws {
+    /// Safari's app is cloned, and written file by file where the volume can't clone.
+    @Test(arguments: [false, true], [true, false]) func installsSafarisApp(wrapped: Bool, canClone: Bool) async throws {
         let scratch = try Scratch("safari")
         defer { scratch.remove() }
         let watch = scratch.root.appending(path: "watch")
@@ -78,8 +80,17 @@ import Testing
         try setQuarantine(url)
         let item = wrapped ? watch.appending(path: "Tiny-1.2") : url
         let found = try #require(AppDownload.inspect(item, addedSince: .distantPast))
-        let session = InstallSession(download: .app(found), options: scratch.options())
+        var options = scratch.options()
+        let cloned = Mutex<[String]>([])
+        options.clone = { source, target in
+            cloned.withLock { $0.append(source) }
+            if canClone { return Extractor.cloneFile(source, target) }
+            errno = EXDEV
+            return -1
+        }
+        let session = InstallSession(download: .app(found), options: options)
         try expectInstalled(await finalState(of: session), in: scratch)
+        #expect(cloned.withLock { $0 } == [found.app.path])
         // The download stays; what happens to it is the app's Trash setting.
         #expect(FileManager.default.fileExists(atPath: url.path))
     }

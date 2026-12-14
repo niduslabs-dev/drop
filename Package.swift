@@ -83,7 +83,7 @@ let package = Package(
         .testTarget(name: "HFSPlusTests", dependencies: ["HFSPlus", "DiskImage"]),
         .testTarget(name: "APFSTests", dependencies: ["APFS", "DiskImage"]),
         .testTarget(name: "DMGReaderTests", dependencies: ["DMGReader"]),
-        .testTarget(name: "ExtractorTests", dependencies: ["Extractor", "DMGReader"]),
+        .testTarget(name: "ExtractorTests", dependencies: ["Extractor", "DMGReader", "Mounter"]),
         .testTarget(name: "MounterTests", dependencies: ["Mounter", "Extractor"]),
         .testTarget(name: "VerifierTests", dependencies: ["Verifier", "DMGReader", "Extractor"]),
         .testTarget(
