@@ -5,6 +5,13 @@ GitHub release and the update feed. The first three show in Drop's update popup,
 line shows in What's new in Settings, which bundles this file. Keep them short, one change per
 line, with no full stop at the end.
 
+## 1.0.12
+
+- Installs apps from zip downloads
+- Offers to install the app Safari unzips for you
+- Drop is now in Open With for zip files
+- Settings and welcome screens say app, not disk image
+
 ## 1.0.11
 
 - App icon looks the same at every size
