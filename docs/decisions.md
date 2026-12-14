@@ -270,6 +270,11 @@ Decided 2026-12-14. Board: [zip and app](https://artifacts.niduslabs.dev/drop/bo
 - Risk: Apple marks it deprecated. If it goes, zip installs stop; disk images and Safari downloads carry on.
 - Then: run `zip-unpack` sandboxed another way.
 
+**Quitting stops the unpack** (2026-12-14)
+
+- The tool is its own process, so it used to run to the end after Drop had gone.
+- A quit kills it and removes its staging area. A crash or force quit leaves a `sh` watcher to kill it; the next launch clears staging.
+
 **Our own unpacker, with `ditto` behind it** (2026-12-14)
 
 - `ditto` is one thread. `zip-unpack` uses six: about 4 times faster to unpack VS Code.

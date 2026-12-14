@@ -38,6 +38,8 @@ public struct UnzipOptions: Sendable {
     package var sandboxTool = Unzipper.sandboxExec
     /// The parallel unpacker tried before `ditto`; nil uses `ditto` alone.
     package var unpacker: URL?
+    /// Where running tools are listed for a quit. Tests use their own.
+    package var tools = UnpackTools.shared
 
     public init(
         quarantine: String?, parallel: Bool = false, isCancelled: @escaping @Sendable () -> Bool = { false },
@@ -98,6 +100,10 @@ public enum Unzipper {
     /// Unpacks `zip` into `area` and leaves only the app (or the packages) at its top. On
     /// any error the area is discarded.
     public static func unpack(_ zip: URL, into area: StagingArea, options: UnzipOptions) throws -> Unzipped {
+        try options.tools.unpacking(into: area.url) { try unpackChecked(zip, into: area, options: options) }
+    }
+
+    private static func unpackChecked(_ zip: URL, into area: StagingArea, options: UnzipOptions) throws -> Unzipped {
         do {
             let copy = area.url.appending(path: copyName)
             // A clone where the volume allows it, so it costs no time or space.
@@ -273,8 +279,9 @@ public enum Unzipper {
             if options.isCancelled() { throw ExtractorError.cancelled }
             let process = Unzipper.confined(tool, arguments, to: root, with: options.sandboxTool)
             let exited = DispatchSemaphore(value: 0)
-            process.terminationHandler = { _ in exited.signal() }
-            try process.run()
+            try options.tools.run(process) { exited.signal() }
+            let guardian = UnpackTools.guardTool(process.processIdentifier)
+            defer { guardian?.terminate() }
 
             var reported = Date.distantPast
             var failure: (any Error)?
@@ -300,7 +307,8 @@ public enum Unzipper {
                 }
             }
             if let failure { throw failure }
-            if options.isCancelled() { throw ExtractorError.cancelled }
+            // A quit killed the tool: its status means nothing, and nothing else may start.
+            if options.isCancelled() || options.tools.isStopped { throw ExtractorError.cancelled }
             return process.terminationStatus
         }
     }

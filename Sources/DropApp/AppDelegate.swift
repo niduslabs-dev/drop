@@ -1,4 +1,5 @@
 import AppKit
+import Downloads
 import Extractor
 import Mounter
 import Onboarding
@@ -314,6 +315,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         watcher?.stop()
+        // Unzip tools are processes of their own, so they are stopped by hand.
+        UnpackTools.shared.stopAll()
         controller?.detachInstallerMounts()
     }
 
