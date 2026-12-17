@@ -31,7 +31,7 @@
   <a href="docs/screenshots/popup-light.png">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/popup-dark.png">
-      <img src="docs/screenshots/popup-light.png" width="400" alt="Drop's panel for a new download, Pane-1.0.0.dmg. It shows the app Pane, version 1.0.0, 45.1 MB, signed by Jatin Kumar and notarized by Apple, with Not now and Install buttons.">
+      <img src="docs/screenshots/popup-light.png" width="400" alt="Drop's panel for a new download, Pane-1.2.4.dmg. It shows the app Pane, version 1.2.4, 47.2 MB, signed by Jatin Kumar and notarized by Apple, with Open disk image, Not now and Install buttons.">
     </picture>
   </a>
 
@@ -63,14 +63,14 @@ Drop keeps macOS's own safety checks. Installed apps carry the same "downloaded 
   <a href="docs/screenshots/window-light.png">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/window-dark.png">
-      <img src="docs/screenshots/window-light.png" width="330" alt="Drop's install window for Pane-1.0.0.dmg. It shows Pane's icon, version 1.0.0 and size, made by Jatin Kumar and notarized, the Install to folder, the Move the disk image to the Trash switch, and Install, Not now and Open disk image.">
+      <img src="docs/screenshots/window-light.png" width="372" alt="Drop's install window for Pane-1.2.4.dmg. It shows Pane's icon, version 1.2.4 and size, made by Jatin Kumar and notarized by Apple, with Install, Not now and Open disk image.">
     </picture>
   </a>
   &nbsp;
   <a href="docs/screenshots/settings-light.png">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-dark.png">
-      <img src="docs/screenshots/settings-light.png" width="342" alt="Drop's Settings, with the Watching, Installing, General and Experimental groups.">
+      <img src="docs/screenshots/settings-light.png" width="311" alt="Drop's Settings, with the Watching, Installing, General and Experimental groups.">
     </picture>
   </a>
 </p>
