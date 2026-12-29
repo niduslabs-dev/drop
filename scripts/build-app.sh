@@ -38,7 +38,8 @@ APP=.build/Drop.app
 # The committed design tokens are a copy of the assets repo's; warn when a local checkout's
 # one has moved on. CI has no assets repo, so it skips this.
 if [ -d ../assets/dist/tokens ]; then
-    scripts/sync-tokens.sh --check || echo "warning: building with stale design tokens" >&2
+    cmp -s ../assets/dist/tokens/drop/ThemeTokens.swift Sources/DropApp/Theme/ThemeTokens.swift ||
+        echo "warning: design tokens differ from the assets repo's (scripts run tokens -- diff drop)" >&2
 fi
 
 scripts/swift.sh build -c "$CONFIG" --product Drop

@@ -13,7 +13,10 @@ cd "$(dirname "$0")/../.."
 for STEP in "$@"; do
     echo "::group::$STEP"
     case $STEP in
-        lint) scripts/swift.sh format lint --strict --recursive Sources Tests Package.swift ;;
+        lint)
+            scripts/check-tokens.sh
+            scripts/swift.sh format lint --strict --recursive Sources Tests Package.swift
+            ;;
         fixtures)
             scripts/fixtures-diskimage.sh
             scripts/fixtures-hfsplus.sh

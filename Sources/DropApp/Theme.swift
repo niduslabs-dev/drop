@@ -6,7 +6,7 @@ private typealias T = ThemeTokens
 /// Sizes, spacing, colours and motion from the approved design boards and the Nidus component
 /// kit. Views read every number from here; none adds its own. Every shared value reads
 /// `ThemeTokens` (`Theme/ThemeTokens.swift`, Drop's palette from the assets repo, copied by
-/// `scripts/sync-tokens.sh`): change one in `assets/tokens.json`, never here. The kit half
+/// `scripts run tokens`): change one in `assets/tokens.json`, never here. The kit half
 /// (Space to Row, Colour, Motion) matches Pane's `Kit.swift` name for name; the values written
 /// out are Drop's own, with no token yet (`studio/drop/adoption.md`, item 8).
 enum Theme {

@@ -1,4 +1,5 @@
 // Generated from tokens.json by scripts/tokens/build.mjs (assets repo). Do not edit.
+// tokens-stamp: source=99d5d064cd40 body=f2c90a9b4132
 // swift-format-ignore-file
 
 import SwiftUI
@@ -57,6 +58,8 @@ enum ThemeTokens {
             static let switchOff = ThemeColour(light: .init(0xD1D4D1), dark: .init(0x464846), lightContrast: .init(0xCACDCB), darkContrast: .init(0x4F5250))
             /// An on switch's knob, on the solid (actionPrimary): white in light; in a palette with a glowing dark solid, the solid's own label colour (onAction) in dark, since white on a light fill is about 2.3:1. The off knob stays white on switchOff.
             static let switchKnob = ThemeColour(light: .init(0xFFFFFF), dark: .init(0x0C0E0D), lightContrast: .init(0xFFFFFF), darkContrast: .init(0x0C0E0D))
+            /// An on switch's track where the platform draws the knob white and can't recolour it (SwiftUI's Toggle on iOS): the solid in light; in a palette with a glowing dark solid, the accent's step 8 in dark, so the white knob stands 3:1 off it. The shared moss solid already carries white, so here it is the solid.
+            static let switchTrackWhiteKnob = ThemeColour(light: .init(0x4C7747), dark: .init(0x5F7C5B), lightContrast: .init(0x477142), darkContrast: .init(0x688664))
             /// Hovered or keyboard-highlighted menu row.
             static let highlight = ThemeColour(light: .init(0xE2EEE4), dark: .init(0x253328), lightContrast: .init(0xD6E7D9), darkContrast: .init(0x2A3C2E))
             /// The soft ring a select wears while its menu is open.
@@ -103,7 +106,7 @@ enum ThemeTokens {
             static let system = "-apple-system"
             /// Numbers that change, and big figures.
             static let rounded = "ui-rounded"
-            /// File paths.
+            /// File paths, and values shown as is (type.mono).
             static let mono = "ui-monospace"
         }
         enum Wordmark {
@@ -137,13 +140,17 @@ enum ThemeTokens {
         static let pageTitle = ThemeType(size: 20, weight: .semibold, family: .system)
         static let panelTitle = ThemeType(size: 17, weight: .semibold, family: .system, tracking: -0.17)
         static let sectionTitle = ThemeType(size: 15, weight: .semibold, family: .system)
+        static let sectionTitleRegular = ThemeType(size: 15, weight: .regular, family: .system)
         static let body = ThemeType(size: 13, weight: .regular, family: .system)
         static let bodyMedium = ThemeType(size: 13, weight: .medium, family: .system)
         static let bodyEmphasis = ThemeType(size: 13, weight: .semibold, family: .system)
         static let callout = ThemeType(size: 12, weight: .regular, family: .system)
+        static let calloutMedium = ThemeType(size: 12, weight: .medium, family: .system)
         static let caption = ThemeType(size: 11, weight: .regular, family: .system)
+        static let captionMono = ThemeType(size: 11, weight: .regular, family: .mono)
         static let groupLabel = ThemeType(size: 11, weight: .medium, family: .system)
         static let micro = ThemeType(size: 10, weight: .semibold, family: .system)
+        static let mono = ThemeType(size: 13, weight: .regular, family: .mono)
         static let reading = ThemeType(size: 17, weight: .regular, family: .system)
     }
     enum LineHeight {
@@ -246,6 +253,8 @@ enum ThemeTokens {
             static let afterDone: TimeInterval = 6
             /// a confirmation (Copied) stays this long, then the control returns
             static let confirm: TimeInterval = 1.5
+            /// a revealed secret (a value, a one-time code) hides again after this
+            static let revealed: TimeInterval = 30
         }
         enum Easing {
             static let easeOut = Animation.timingCurve(0, 0, 0.58, 1, duration: 1)
@@ -261,6 +270,24 @@ enum ThemeTokens {
             static let pageBlur: CGFloat = 8
             static let staggerBlur: CGFloat = 10
             static let exitBlur: CGFloat = 12
+        }
+        enum Roll {
+            /// how far a character travels in
+            static let rise: CGFloat = 6
+            /// a character's scale as it starts
+            static let scale: Double = 0.8
+            /// a character's blur as it starts
+            static let blur: CGFloat = 1.5
+            /// the blur clears over this
+            static let blurDuration: TimeInterval = 0.15
+            /// a character fades in evenly over this
+            static let fadeDuration: TimeInterval = 0.22
+            /// SwiftUI Spring(duration:bounce:)
+            static let springDuration: TimeInterval = 0.35
+            /// a little overshoot
+            static let springBounce: Double = 0.4
+            static let staggerMax: TimeInterval = 0.07
+            static let staggerSpan: TimeInterval = 0.15
         }
     }
     enum Size {
@@ -403,6 +430,19 @@ enum ThemeTokens {
             static let width: CGFloat = 232
             static let tallRowHeight: CGFloat = 44
             static let headerHeight: CGFloat = 22
+            /// Pane's emulator switcher
+            static let switcherWidth: CGFloat = 262
+            static let submenuWidth: CGFloat = 150
+            static let switcherSubmenuWidth: CGFloat = 242
+            /// between a tall row's two lines
+            static let lineSpacing: CGFloat = 1
+        }
+        enum InfoPopover {
+            /// the ⓘ popover's card, padding included. Fits Pane's and Drop's longest text without a lone last word (measured 2026-12-13)
+            static let width: CGFloat = 296
+            static let paddingX: CGFloat = 14
+            /// 12 pt text at a 1.45 line height
+            static let lineSpacing: CGFloat = 5.4
         }
     }
     enum App {
@@ -430,6 +470,24 @@ enum ThemeTokens {
                 static let toolChip = ThemeColour(fixed: .init(0x17161C, alpha: 0.92))
                 static let toolChipText = ThemeColour(fixed: .init(0xF4F4F6))
                 static let toolChipEdge = ThemeColour(fixed: .init(0xF4F4F6, alpha: 0.3))
+                /// The faint ring inside the frame body's edge.
+                static let frameInnerEdge = ThemeColour(light: .init(0xFFFFFF, alpha: 0.08), dark: .init(0xFFFFFF, alpha: 0.06), lightContrast: .init(0xFFFFFF, alpha: 0.08), darkContrast: .init(0xFFFFFF, alpha: 0.06))
+                /// The screenshot flash: white in both modes, as the device's own camera flash (captureFlash).
+                static let captureFlash = ThemeColour(fixed: .init(0xFFFFFF))
+            }
+            enum Opacity {
+                /// the flash's peak (captureFlash)
+                static let captureFlash: Double = 0.5
+            }
+            enum Shadow {
+                /// the notice pill over the device screen
+                static let notice = ThemeShadow(colour: ThemeColour(fixed: .init(0x000000, alpha: 0.3)), x: 0, y: 3, blur: 16)
+                /// the tool pill under the device
+                static let modePill = ThemeShadow(colour: ThemeColour(fixed: .init(0x000000, alpha: 0.1)), x: 0, y: 1, blur: 3)
+                /// the inspect card over the device screen
+                static let toolCard = ThemeShadow(colour: ThemeColour(fixed: .init(0x000000, alpha: 0.3)), x: 0, y: 8, blur: 20)
+                /// Pick colour's loupe
+                static let loupe = ThemeShadow(colour: ThemeColour(fixed: .init(0x000000, alpha: 0.35)), x: 0, y: 8, blur: 20)
             }
             enum Motion {
                 enum Spring {
@@ -444,6 +502,36 @@ enum ThemeTokens {
                     /// past the traffic lights
                     static let titleLeading: CGFloat = 28
                     static let more: CGFloat = 36
+                    /// the title's leading until the window reports where its traffic lights end
+                    static let fallbackLeading: CGFloat = 108
+                    /// kept clear of the title for More
+                    static let trailingPadding: CGFloat = 56
+                }
+                enum Window {
+                    /// a new window opens this far down and right of the one in front
+                    static let cascadeStep: CGFloat = 28
+                }
+                enum Screen {
+                    /// above Start on the empty screen: off the scale on purpose (board 3)
+                    static let actionGap: CGFloat = 20
+                    /// Start on the empty screen, a little wider than a standard capsule (board 3)
+                    static let startPaddingX: CGFloat = 20
+                }
+                enum ErrorCard {
+                    static let glyph: CGFloat = 40
+                }
+                enum TitleButton {
+                    static let paddingX: CGFloat = 9
+                    static let chevron: CGFloat = 8
+                }
+                enum Notice {
+                    static let height: CGFloat = 28
+                }
+                /// DeviceStatus: the dot on the switcher's device glyph
+                static let statusDot: CGFloat = 8
+                enum InfoPopover {
+                    /// Settings' ⓘ popover sits this far in from its card's left edge
+                    static let leading: CGFloat = 150
                 }
                 enum Frame {
                     static let bezel: CGFloat = 10
@@ -454,11 +542,54 @@ enum ThemeTokens {
                     static let buttonDepthPressed: CGFloat = 1
                     static let buttonProximity: CGFloat = 24
                     static let buttonHitDepth: CGFloat = 14
+                    /// the body's outer hairline
+                    static let edgeWidth: CGFloat = 1
+                    static let innerEdgeInset: CGFloat = 3
+                    static let innerEdgeWidth: CGFloat = 0.5
+                    static let buttonEdgeWidth: CGFloat = 0.75
+                    static let buttonRadius: CGFloat = 2
+                    static let buttonHitOutset: CGFloat = 4
+                    enum Power {
+                        static let offset: CGFloat = 150
+                        static let length: CGFloat = 56
+                    }
+                    enum VolumeUp {
+                        static let offset: CGFloat = 232
+                        static let length: CGFloat = 46
+                    }
+                    enum VolumeDown {
+                        static let offset: CGFloat = 278
+                        static let length: CGFloat = 46
+                    }
                 }
                 enum Chip {
                     static let height: CGFloat = 20
                     static let paddingX: CGFloat = 7
                     static let outline: CGFloat = 1.5
+                }
+                enum Tools {
+                    /// paper on each side of an outline or line
+                    static let halo: CGFloat = 1
+                    static let guideDash: CGFloat = 4
+                    static let guideGap: CGFloat = 3
+                    static let cardWidth: CGFloat = 250
+                    static let cardPaddingY: CGFloat = 10
+                    static let cardRowGap: CGFloat = 5
+                    static let cardColumnGap: CGFloat = 10
+                    static let cardKeyWidth: CGFloat = 52
+                    /// one line of the card's 11 pt text, for placing the card
+                    static let cardLineHeight: CGFloat = 14
+                    /// from the outline to the card
+                    static let cardGap: CGFloat = 14
+                    /// the measured line's end caps
+                    static let capLength: CGFloat = 12
+                    static let loupeCell: CGFloat = 12
+                    static let loupePaperRing: CGFloat = 1.5
+                    static let loupeInkRing: CGFloat = 1.5
+                    /// from the pointer to the loupe, and the loupe to its chip
+                    static let loupeOffset: CGFloat = 14
+                    static let swatch: CGFloat = 10
+                    static let swatchRadius: CGFloat = 3
                 }
             }
         }
