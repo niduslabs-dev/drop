@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import Foundation
 import ReaderCore
 import Synchronization
@@ -10,9 +11,43 @@ import Testing
 let packageRoot = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
+/// This run's folder under `.build/extractor-tests/`, deleted when the test process exits.
+/// Not after each test: deleting then holds up the background-priority writes other tests time.
+private let runFolder: URL = {
+    atexit { removeScratch(runFolder.path) }
+    return packageRoot.appendingPathComponent(".build/extractor-tests/\(UUID().uuidString)")
+}()
+
+/// Deletes a folder even when it holds read-only folders, locked files or an access
+/// rule that denies deleting.
+private func removeScratch(_ path: String) {
+    removeAccessRules(path)
+    Extractor.removeTree(path)
+}
+
+/// Removes the ACL of every file and folder in a tree. Other kinds are never touched:
+/// `chmod -N` opens what it changes, and opening a FIFO waits for a writer.
+private func removeAccessRules(_ path: String) {
+    var info = stat()
+    guard lstat(path, &info) == 0 else { return }
+    let kind = info.st_mode & S_IFMT
+    guard kind == S_IFDIR || kind == S_IFREG else { return }
+    if let acl = acl_get_link_np(path, ACL_TYPE_EXTENDED) {
+        acl_free(UnsafeMutableRawPointer(acl))
+        if let empty = acl_init(1) {
+            acl_set_link_np(path, ACL_TYPE_EXTENDED, empty)
+            acl_free(UnsafeMutableRawPointer(empty))
+        }
+    }
+    guard kind == S_IFDIR else { return }
+    for name in (try? FileManager.default.contentsOfDirectory(atPath: path)) ?? [] {
+        removeAccessRules(path + "/" + name)
+    }
+}
+
 /// A fresh folder under `.build/extractor-tests/`, never in /Applications or the Trash.
 func scratchFolder(_ label: String) throws -> URL {
-    let url = packageRoot.appendingPathComponent(".build/extractor-tests/\(label)-\(UUID().uuidString)")
+    let url = runFolder.appendingPathComponent("\(label)-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     return url
 }

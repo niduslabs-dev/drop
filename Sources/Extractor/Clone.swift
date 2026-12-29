@@ -17,8 +17,8 @@ extension Extractor {
     private static let clearedFlags = UInt32(UF_SETTABLE) & ~UInt32(UF_COMPRESSED)
 
     /// Stages a `.app` already on disk as an APFS clone, which writes no file data. The result
-    /// matches what `stage` writes: the same modes (no setuid, setgid or sticky), xattrs and
-    /// quarantine, with no ACLs or file flags. Hard links become separate files.
+    /// matches what `stage` writes: the same modes (no setuid, setgid or sticky), times, xattrs
+    /// and quarantine, with no ACLs or file flags. Hard links become separate files.
     ///
     /// Returns nil, with `area` still empty, when the volume can't clone `source` (another
     /// volume, not APFS): use `stage` then. Changes to `source` after this never reach the
@@ -47,13 +47,17 @@ extension Extractor {
                 removeTree(target.path)
                 return nil
             }
-            // Everything from here reads and changes the clone, never the source.
+            // Everything from here changes the clone, never the source.
             let tree = try StagedTree(at: target.path, isCancelled: options.isCancelled)
             try forEachInParallel(
                 tree.items, job: options.job, background: options.priority == .background,
                 isCancelled: options.isCancelled
             ) { item in
                 try normalise(item, quarantine: quarantine)
+                if item.isFolder {
+                    try copyModificationTime(
+                        from: source.path + item.path.dropFirst(target.path.count), to: item.path)
+                }
             }
             progress?(StageProgress(bytesDone: tree.totalBytes, bytesTotal: tree.totalBytes))
             return StagedApp(url: target, area: area)
@@ -84,6 +88,24 @@ extension Extractor {
             }
             try writeQuarantine(quarantine, to: path)
         }
+    }
+
+    /// Gives a cloned folder its source's modification time: `clonefile` keeps a file's times
+    /// but sets every folder's to now. A folder gone from the source keeps the clone's time.
+    private static func copyModificationTime(from source: String, to path: String) throws {
+        var original = stat()
+        guard lstat(source, &original) == 0, original.st_mode & S_IFMT == S_IFDIR else { return }
+        let fd = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { throw ExtractorError.io(errno: errno, operation: "open", path: path) }
+        defer { close(fd) }
+        var cloned = stat()
+        guard fstat(fd, &cloned) == 0 else { throw ExtractorError.io(errno: errno, operation: "fstat", path: path) }
+        try Writer.setTimes(
+            fd, created: timestamp(cloned.st_birthtimespec), modified: timestamp(original.st_mtimespec), path: path)
+    }
+
+    private static func timestamp(_ time: timespec) -> Entry.Timestamp {
+        Entry.Timestamp(seconds: Int64(time.tv_sec), nanoseconds: UInt32(clamping: time.tv_nsec))
     }
 
     private static func xattrNames(_ path: String) throws -> [String] {
@@ -121,6 +143,7 @@ struct StagedTree {
         let path: String
         let mode: mode_t
         let flags: UInt32
+        let isFolder: Bool
     }
 
     /// One entry per inode, so two threads never work on the same hard-linked file.
@@ -143,7 +166,7 @@ struct StagedTree {
             throw ReaderError.corrupt("\(path) is a device, socket or FIFO")
         }
         if kind != S_IFDIR, info.st_nlink > 1, !linked.insert(UInt64(info.st_ino)).inserted { return }
-        items.append(Item(path: path, mode: info.st_mode & 0o7777, flags: info.st_flags))
+        items.append(Item(path: path, mode: info.st_mode & 0o7777, flags: info.st_flags, isFolder: kind == S_IFDIR))
         if kind == S_IFREG { totalBytes += UInt64(info.st_size) }
         guard kind == S_IFDIR else { return }
         guard depth < StagePlan.maxDepth else {

@@ -12,7 +12,8 @@ import Testing
     private static let stagedQuarantine = "0181;67000000;Safari;11111111-2222-3333-4444-555555555555"
 
     /// An ad hoc signed app with what a clone would carry over and a written copy wouldn't:
-    /// its own quarantine, special mode bits, file flags, an ACL, a read-only folder.
+    /// its own quarantine, special mode bits, file flags, an ACL, a read-only folder. Every item
+    /// has its own times, long past and a nanosecond before a full second.
     private func makeSource(in folder: URL) throws -> URL {
         let app = folder.appending(path: "Tiny.app")
         let contents = app.appending(path: "Contents")
@@ -49,6 +50,16 @@ import Testing
         try tool("/bin/chmod", "+a", "everyone deny delete", resources.appending(path: "plain").path)
         #expect(chmod(resources.appending(path: "readonly").path, 0o444) == 0)
         #expect(chmod(contents.appending(path: "MacOS").path, 0o555) == 0)
+        // After everything that changes a folder, before the lock that refuses it.
+        for (index, item) in try StagedTree(at: app.path).items.enumerated() {
+            let fd = open(item.path, O_RDONLY | O_SYMLINK)
+            try #require(fd >= 0, "open \(item.path)")
+            defer { close(fd) }
+            let day = Int64(index) * 86_400
+            try Writer.setTimes(
+                fd, created: .init(seconds: 1_500_000_000 + day, nanoseconds: 1),
+                modified: .init(seconds: 1_600_000_000 + day, nanoseconds: 999_999_999), path: item.path)
+        }
         #expect(chflags(resources.appending(path: "locked").path, UInt32(UF_IMMUTABLE | UF_HIDDEN)) == 0)
         return app
     }
@@ -79,11 +90,6 @@ import Testing
         throws
     {
         let root = try scratchFolder(label)
-        defer {
-            // The source's "deny delete" rule would keep it on disk.
-            try? tool("/bin/chmod", "-R", "-N", root.path)
-            Extractor.removeTree(root.path)
-        }
         let source = try makeSource(in: root.appending(path: "watch"))
         let destination = root.appending(path: "dest")
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
@@ -103,8 +109,10 @@ import Testing
             let entry = try #require(try fileSystem.lookup([source.lastPathComponent]))
             let written = try Extractor.stage(app: entry, from: fileSystem, into: other, options: options)
 
-            let a = try snapshot(cloned.url)
-            let b = try snapshot(written.url)
+            let original = try snapshot(source.deletingLastPathComponent())
+            let a = try snapshot(cloned.area.url)
+            let b = try snapshot(written.area.url)
+            #expect(a.keys.sorted() == original.keys.sorted())
             #expect(a.keys.sorted() == b.keys.sorted())
             for (path, item) in a {
                 let expected = try #require(b[path], "\(path)")
@@ -113,11 +121,14 @@ import Testing
                 #expect(item.sha256 == expected.sha256, "\(path)")
                 #expect(item.target == expected.target, "\(path)")
                 #expect(item.xattrs == expected.xattrs, "xattrs of \(path)")
-                #expect(item.mtime.tv_sec == expected.mtime.tv_sec, "mtime of \(path)")
-                #expect(item.crtime.tv_sec == expected.crtime.tv_sec, "crtime of \(path)")
+                let sourceItem = try #require(original[path], "\(path)")
+                for (way, copy) in [("clone", item), ("written", expected)] {
+                    #expect(Time(copy.mtime) == Time(sourceItem.mtime), "\(way) mtime of \(path)")
+                    #expect(Time(copy.crtime) == Time(sourceItem.crtime), "\(way) crtime of \(path)")
+                }
             }
             let quarantine = Array(Self.stagedQuarantine.utf8)
-            for url in [cloned.url] + a.keys.map({ cloned.url.appending(path: $0.description) }) {
+            for url in a.keys.map({ cloned.area.url.appending(path: $0.description) }) {
                 var value = [UInt8](repeating: 0, count: 256)
                 let count = getxattr(url.path, Quarantine.attributeName, &value, value.count, 0, XATTR_NOFOLLOW)
                 #expect(Array(value.prefix(max(count, 0))) == quarantine, "quarantine of \(url.path)")
@@ -131,6 +142,13 @@ import Testing
             discardAndWait(cloned)
             discardAndWait(written)
         }
+    }
+
+    /// A `timespec` compared to the nanosecond.
+    private struct Time: Equatable {
+        let seconds: Int
+        let nanoseconds: Int
+        init(_ time: timespec) { (seconds, nanoseconds) = (time.tv_sec, time.tv_nsec) }
     }
 
     @Test func changesToTheSourceDontReachTheClone() throws {
@@ -186,7 +204,6 @@ import Testing
 
     @Test func quarantinesEveryItemOfABigTree() throws {
         let root = try scratchFolder("quarantine")
-        defer { Extractor.removeTree(root.path) }
         for folder in 0..<20 {
             let url = root.appending(path: "tree/\(folder)")
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
