@@ -603,7 +603,7 @@ enum Theme {
         static let progressCeiling = T.Motion.progressCeiling
         static var progress: Animation { .easeInOut(duration: 0.3) }
         /// The filling button stays up at least this long, so a fast install doesn't flash past.
-        /// Drop's 900 ms, not `minDwell` (600 ms), until Drop decides (MIGRATION, Drop row 5).
+        /// Drop's 900 ms, not `minDwell` (600 ms), until Drop decides (`studio/drop/adoption.md`, item 8).
         static let installingHold: Duration = .milliseconds(900)
         /// Less work than this left at the click: no fill at all, straight to done (Progress
         /// board, "Usual case").

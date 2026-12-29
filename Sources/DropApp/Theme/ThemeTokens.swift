@@ -1,5 +1,5 @@
 // Generated from tokens.json by scripts/tokens/build.mjs (assets repo). Do not edit.
-// tokens-stamp: source=99d5d064cd40 body=f2c90a9b4132
+// tokens-stamp: source=99d5d064cd40 body=ce8393835263
 // swift-format-ignore-file
 
 import SwiftUI
@@ -495,7 +495,7 @@ enum ThemeTokens {
                 }
             }
             enum Size {
-                /// Pane's confirmation sheets, narrower than size.sheet.confirmationWidth (420) to fit its window. A recorded deviation (tools/design/MIGRATION.md row 13).
+                /// Pane's old confirmation sheets, narrower than size.sheet.confirmationWidth (420) to fit its window. Pane no longer reads it.
                 static let confirmationSheetWidth: CGFloat = 355
                 enum TitleRow {
                     static let height: CGFloat = 52
